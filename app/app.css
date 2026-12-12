@@ -111,20 +111,40 @@ button:disabled { opacity: .55; cursor: wait; }
 .filters { display: flex; flex-wrap: wrap; gap: .75rem; margin: .75rem 0 1rem; align-items: flex-end; }
 .filters .grow { min-width: 200px; }
 
-.artist-group { margin-bottom: 1.75rem; }
-.artist-group h2 { font-size: 1.15rem; margin: 0 0 .6rem; padding-bottom: .3rem; border-bottom: 2px solid var(--line); display: flex; align-items: baseline; gap: .5rem; }
-.artist-group h2 .count { font-size: .8rem; font-weight: 400; color: var(--ink-soft); }
-.grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.grid li button {
-  all: unset; display: block; width: 100%; cursor: pointer; background: var(--card);
-  border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+.summary { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 .6rem; }
+#collection { display: flex; flex-direction: column; gap: .5rem; max-width: 720px; }
+.artist-row { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.artist-row summary {
+  list-style: none; display: flex; align-items: center; gap: .85rem; padding: .7rem .9rem; cursor: pointer; border-radius: var(--radius);
 }
-.grid li button:focus-visible { outline: 3px solid var(--accent); }
-.grid img, .grid .noart { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #e9e7df; }
-.grid .noart { display: flex; align-items: center; justify-content: center; font-size: 2.5rem; color: var(--ink-soft); }
-.grid .meta { padding: .5rem .6rem .7rem; }
-.grid .album { font-weight: 700; line-height: 1.25; }
-.grid .artist, .grid .sub { font-size: .85rem; color: var(--ink-soft); }
+.artist-row summary::-webkit-details-marker { display: none; }
+.artist-row summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.badge {
+  flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: #fde9c4; color: var(--accent-ink); font-weight: 800;
+}
+.artist-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.artist-name { font-weight: 700; font-size: 1.05rem; line-height: 1.25; }
+.artist-count { font-size: .85rem; color: var(--ink-soft); }
+.chevron { flex: none; width: .6rem; height: .6rem; border-right: 2px solid var(--ink-soft); border-bottom: 2px solid var(--ink-soft); transform: rotate(45deg); margin: 0 .3rem .25rem; }
+.artist-row[open] .chevron { transform: rotate(-135deg); margin-bottom: -.25rem; }
+.album-list { list-style: none; margin: 0; padding: 0 .5rem .5rem; display: flex; flex-direction: column; gap: .15rem; }
+.album-list.flat { padding: 0; gap: .5rem; }
+.album-list.flat .album-row { background: var(--card); border: 1px solid var(--line); }
+.album-row {
+  all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: .85rem;
+  padding: .45rem .4rem; border-radius: 8px; cursor: pointer;
+}
+.album-row:hover { background: #f1efe8; }
+.album-row:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.thumb { flex: none; width: 56px; height: 56px; border-radius: 6px; object-fit: cover; background: #e9e7df; }
+.thumb.noart { display: flex; align-items: center; justify-content: center; color: var(--ink-soft); font-size: 1.4rem; }
+.album-text { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.album-title { font-weight: 700; line-height: 1.25; }
+.album-artist { font-size: .85rem; color: var(--ink-soft); }
+.album-tags { display: flex; align-items: center; gap: .45rem; font-size: .78rem; }
+.album-tags .year { color: var(--ink-soft); }
+.tag { display: inline-block; padding: .05rem .55rem; border-radius: 999px; background: #e8ecf5; color: var(--ink); border: 1px solid #cfd6e6; }
 
 .list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .5rem; max-width: 640px; }
 .list li { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem .9rem; display: flex; gap: .75rem; align-items: center; }
@@ -155,6 +175,4 @@ dialog::backdrop { background: rgba(20, 33, 61, .55); }
   .top { order: 0; } .tabs { order: 1; } main { order: 2; width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .grid li button { transition: transform .12s ease; }
-  .grid li button:hover { transform: translateY(-2px); }
 }

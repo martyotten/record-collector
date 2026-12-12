@@ -8,6 +8,7 @@
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
   const state = { records: [], wishlist: [] };
+  const openArtists = new Set(); // artist rows the collector has opened
 
   // ---------- API ----------
 
@@ -392,18 +393,34 @@
       return [r.artist, r.album, r.genre, r.notes, r.year].some((v) => (v || "").toLowerCase().includes(q));
     });
     const list = $("#collection");
+    const artistCount = window.RecordCollection.groupByArtist(state.records).length;
+    $("#collection-summary").textContent = state.records.length
+      ? `${state.records.length} record${state.records.length === 1 ? "" : "s"} · ${artistCount} artist${artistCount === 1 ? "" : "s"}`
+      : "";
     if (sort === "artist") {
-      // Grouped: artists A-Z, each with its albums A-Z.
+      // One collapsible row per artist (A-Z); open it to see the albums (A-Z).
+      // While searching, every matching artist is open.
       list.replaceChildren(
         ...window.RecordCollection.groupByArtist(items).map((g) => {
-          const section = document.createElement("section");
-          section.className = "artist-group";
-          const h = document.createElement("h2");
-          h.append(g.artist, Object.assign(document.createElement("span"), { className: "count", textContent: ` ${g.records.length} record${g.records.length === 1 ? "" : "s"}` }));
-          const ul = Object.assign(document.createElement("ul"), { className: "grid" });
-          ul.append(...g.records.map((r) => recordCard(r, { showArtist: false })));
-          section.append(h, ul);
-          return section;
+          const details = Object.assign(document.createElement("details"), { className: "artist-row" });
+          details.open = !!q || genre !== "" ? true : openArtists.has(g.key);
+          details.addEventListener("toggle", () => {
+            if (q || genre) return;
+            if (details.open) openArtists.add(g.key);
+            else openArtists.delete(g.key);
+          });
+          const summary = document.createElement("summary");
+          const badge = Object.assign(document.createElement("span"), { className: "badge", textContent: initial(g.key), ariaHidden: "true" });
+          const text = Object.assign(document.createElement("span"), { className: "artist-text" });
+          text.append(
+            Object.assign(document.createElement("span"), { className: "artist-name", textContent: g.artist }),
+            Object.assign(document.createElement("span"), { className: "artist-count", textContent: `${g.records.length} album${g.records.length === 1 ? "" : "s"}` })
+          );
+          summary.append(badge, text, Object.assign(document.createElement("span"), { className: "chevron", ariaHidden: "true" }));
+          const ul = Object.assign(document.createElement("ul"), { className: "album-list" });
+          ul.append(...g.records.map((r) => albumRow(r, { showArtist: false })));
+          details.append(summary, ul);
+          return details;
         })
       );
     } else {
@@ -413,28 +430,35 @@
         year: (a, b) => (a.year || "9999").localeCompare(b.year || "9999") || by("artist")(a, b),
         added: (a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""),
       }[sort];
-      const ul = Object.assign(document.createElement("ul"), { className: "grid" });
-      ul.append(...items.sort(cmp).map((r) => recordCard(r, { showArtist: true })));
+      const ul = Object.assign(document.createElement("ul"), { className: "album-list flat" });
+      ul.append(...items.sort(cmp).map((r) => albumRow(r, { showArtist: true })));
       list.replaceChildren(ul);
     }
     $("#collection-empty").hidden = state.records.length > 0;
     $("#collection-none").hidden = !(state.records.length > 0 && items.length === 0);
   }
 
-  function recordCard(r, { showArtist }) {
+  // First letter for an artist's badge; "#" for names starting with a digit or symbol.
+  const initial = (key) => (/^[a-z]/.test(key) ? key[0].toUpperCase() : "#");
+
+  // An album row: thumbnail, title, year and genre tag. Opens the editor.
+  function albumRow(r, { showArtist }) {
     const li = document.createElement("li");
     const b = document.createElement("button");
     b.type = "button";
-    b.setAttribute("aria-label", `${r.album} by ${r.artist}. Edit.`);
+    b.className = "album-row";
+    b.setAttribute("aria-label", `${r.album} by ${r.artist}${r.year ? `, ${r.year}` : ""}. Edit.`);
     const art = r.hasCover
-      ? Object.assign(document.createElement("img"), { src: coverSrc(r), alt: "", loading: "lazy" })
-      : Object.assign(document.createElement("div"), { className: "noart", textContent: "♪" });
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    meta.append(Object.assign(document.createElement("div"), { className: "album", textContent: r.album }));
-    if (showArtist) meta.append(Object.assign(document.createElement("div"), { className: "artist", textContent: r.artist }));
-    meta.append(Object.assign(document.createElement("div"), { className: "sub", textContent: [r.year, r.genre].filter(Boolean).join(" · ") }));
-    b.append(art, meta);
+      ? Object.assign(document.createElement("img"), { className: "thumb", src: coverSrc(r), alt: "", loading: "lazy", width: 56, height: 56 })
+      : Object.assign(document.createElement("span"), { className: "thumb noart", textContent: "♪" });
+    const text = Object.assign(document.createElement("span"), { className: "album-text" });
+    text.append(Object.assign(document.createElement("span"), { className: "album-title", textContent: r.album }));
+    if (showArtist) text.append(Object.assign(document.createElement("span"), { className: "album-artist", textContent: r.artist }));
+    const tags = Object.assign(document.createElement("span"), { className: "album-tags" });
+    if (r.year) tags.append(Object.assign(document.createElement("span"), { className: "year", textContent: r.year }));
+    tags.append(Object.assign(document.createElement("span"), { className: "tag", textContent: r.genre || "No genre" }));
+    text.append(tags);
+    b.append(art, text);
     b.addEventListener("click", () => openEdit(r));
     li.append(b);
     return li;
