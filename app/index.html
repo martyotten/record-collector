@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14213d">
+<title>Record Collector</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/favicon.svg" alt="" width="28" height="28"> Record Collector</div>
+  <div class="who"><span id="count" aria-live="polite"></span> <a id="signout" href="/.auth/logout?post_logout_redirect_uri=/">Sign out</a></div>
+</header>
+
+<main id="main">
+  <!-- Scan: photo of a cover -> Claude identifies it -> review and save -->
+  <section id="tab-scan" class="tab" aria-labelledby="t-scan">
+    <h1>Scan a cover</h1>
+    <p class="hint">Take a photo of an album cover. Claude identifies it, and you check the details before saving.</p>
+    <label class="photo-btn">
+      <input type="file" accept="image/*" capture="environment" id="scan-photo">
+      <span>Take or choose a photo</span>
+    </label>
+    <div id="scan-status" class="status" role="status"></div>
+    <div id="scan-review"></div>
+  </section>
+
+  <!-- Manual: type artist + album -> MusicBrainz lookup -> review and save -->
+  <section id="tab-manual" class="tab" aria-labelledby="t-manual" hidden>
+    <h1>Add by name</h1>
+    <form id="manual-form" class="stack" autocomplete="off">
+      <label>Artist <input name="artist" required maxlength="200"></label>
+      <label>Album <input name="album" required maxlength="200"></label>
+      <button type="submit">Look up album</button>
+    </form>
+    <div id="manual-status" class="status" role="status"></div>
+    <div id="manual-review"></div>
+  </section>
+
+  <section id="tab-collection" class="tab" aria-labelledby="t-collection" hidden>
+    <h1>Collection</h1>
+    <div class="filters">
+      <label class="grow">Search <input type="search" id="search" placeholder="Artist, album, genre, notes"></label>
+      <label>Genre <select id="genre-filter"><option value="">All</option></select></label>
+      <label>Sort <select id="sort">
+        <option value="artist">Artist</option>
+        <option value="album">Album</option>
+        <option value="year">Year</option>
+        <option value="added">Recently added</option>
+      </select></label>
+    </div>
+    <p id="collection-empty" class="empty" hidden>No records yet. Scan a cover or add one by name.</p>
+    <ul id="collection" class="grid"></ul>
+  </section>
+
+  <section id="tab-wishlist" class="tab" aria-labelledby="t-wishlist" hidden>
+    <h1>Wish list</h1>
+    <form id="wish-form" class="stack" autocomplete="off">
+      <label>Artist <input name="artist" required maxlength="200"></label>
+      <label>Album <input name="album" required maxlength="200"></label>
+      <label>Notes <input name="notes" maxlength="4000" placeholder="Pressing, price limit, where you saw it"></label>
+      <button type="submit">Add to wish list</button>
+    </form>
+    <div id="wish-status" class="status" role="status"></div>
+    <div class="share" id="share">
+      <span>Share list:</span>
+      <button type="button" data-share="native" hidden>Share…</button>
+      <button type="button" data-share="sms">Text</button>
+      <button type="button" data-share="email">Email</button>
+      <button type="button" data-share="copy">Copy</button>
+    </div>
+    <p id="wish-empty" class="empty" hidden>Your wish list is empty.</p>
+    <ul id="wishlist" class="list"></ul>
+  </section>
+
+  <!-- Shop: in a record store, photograph a cover -> do I own it? -->
+  <section id="tab-shop" class="tab" aria-labelledby="t-shop" hidden>
+    <h1>Shop mode</h1>
+    <p class="hint">In a store? Photograph a record to check whether you already own it.</p>
+    <p id="shop-empty-warning" class="warn" hidden>Your collection is empty, so everything will look new. Add some records first.</p>
+    <label class="photo-btn">
+      <input type="file" accept="image/*" capture="environment" id="shop-photo">
+      <span>Photograph a record</span>
+    </label>
+    <div id="shop-status" class="status" role="status"></div>
+    <div id="shop-result"></div>
+  </section>
+</main>
+
+<nav class="tabs" role="tablist" aria-label="Sections">
+  <button role="tab" id="t-scan" data-tab="scan" aria-selected="true">Scan</button>
+  <button role="tab" id="t-manual" data-tab="manual" aria-selected="false">Add</button>
+  <button role="tab" id="t-collection" data-tab="collection" aria-selected="false">Collection</button>
+  <button role="tab" id="t-wishlist" data-tab="wishlist" aria-selected="false">Wish list</button>
+  <button role="tab" id="t-shop" data-tab="shop" aria-selected="false">Shop</button>
+</nav>
+
+<dialog id="edit-dialog" aria-labelledby="edit-title">
+  <form method="dialog" class="dialog-head"><h2 id="edit-title">Edit record</h2><button aria-label="Close">✕</button></form>
+  <div id="edit-body"></div>
+</dialog>
+
+<template id="review-template">
+  <form class="review stack" autocomplete="off">
+    <div class="cover-edit">
+      <img class="cover" alt="Album cover" hidden>
+      <div class="cover-none">No cover</div>
+      <label class="small-btn">Change cover <input type="file" accept="image/*" name="coverFile"></label>
+    </div>
+    <div class="dup warn" hidden></div>
+    <label>Artist <input name="artist" required maxlength="200"></label>
+    <label>Album <input name="album" required maxlength="200"></label>
+    <div class="row">
+      <label>Year <input name="year" inputmode="numeric" pattern="\d{4}" maxlength="4"></label>
+      <label class="grow">Genre <input name="genre" maxlength="100"></label>
+    </div>
+    <label>Notes <textarea name="notes" rows="4" maxlength="4000"></textarea></label>
+    <button type="button" class="secondary" data-action="notes">Write notes and genre with Claude</button>
+    <div class="actions"></div>
+    <div class="status" role="status"></div>
+  </form>
+</template>
+</body>
+</html>

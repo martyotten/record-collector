@@ -1,0 +1,81 @@
+name: Deploy to Azure
+
+# Publishes the app to Azure Static Web Apps.
+#   - push to main        -> the live app
+#   - pull request        -> a preview app; its address is posted on the PR
+#   - pull request closed -> the preview app is removed
+# Until scripts/azure/04-connect-github.sh has saved the deployment token,
+# this workflow runs the tests and skips the deploy.
+#
+# Preview apps share the live app's settings, and so its collection and
+# Anthropic key, but only invited collectors can sign in to them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write # lets the deploy step comment the preview address
+
+concurrency:
+  group: azure-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install function dependencies
+        run: npm ci --prefix api
+      - name: Run tests
+        run: node --test tests/*.test.js
+
+      - name: Check that Azure is connected
+        id: azure
+        env:
+          TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No AZURE_STATIC_WEB_APPS_API_TOKEN secret yet; skipping deploy. Run scripts/azure/04-connect-github.sh."
+          fi
+
+      - name: Deploy to Azure Static Web Apps
+        if: steps.azure.outputs.ready == 'true'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: app
+          api_location: api # the functions; Azure installs their packages
+          output_location: ""
+          skip_app_build: true
+
+  close-preview:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that Azure is connected
+        id: azure
+        env:
+          TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+        run: if [ -n "$TOKEN" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Remove the preview app
+        if: steps.azure.outputs.ready == 'true'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: close
+          app_location: app

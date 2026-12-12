@@ -1,0 +1,9 @@
+{
+  "name": "record-collector",
+  "private": true,
+  "description": "Repo-level scripts. The functions' own packages are in api/package.json.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "npx --yes @azure/static-web-apps-cli start app --api-location api"
+  }
+}

@@ -1,0 +1,177 @@
+// Tests for the API handlers, with an in-memory store and a fake Claude.
+// Run: npm ci --prefix api && node --test tests/*.test.js
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const api = require("../api/src/lib/api.js");
+const { memoryStore } = require("../api/src/lib/store.js");
+const { normalize, findMatches } = require("../api/src/lib/match.js");
+const { clean } = require("../api/src/lib/schema.js");
+const { isCoverArtUrl, lookupAlbum } = require("../api/src/lib/musicbrainz.js");
+
+const principal = (email, roles = ["anonymous", "authenticated", "collector"]) =>
+  Buffer.from(JSON.stringify({ userId: "u1", userDetails: email, userRoles: roles, identityProvider: "aad" })).toString("base64");
+
+function req({ method = "GET", params = {}, query = {}, body, email = "me@example.com", roles } = {}) {
+  const headers = new Map();
+  if (email !== null) headers.set("x-ms-client-principal", principal(email, roles));
+  return {
+    method,
+    params,
+    query: new URLSearchParams(query),
+    headers: { get: (k) => headers.get(k.toLowerCase()) ?? null },
+    json: async () => {
+      if (body === undefined) throw new Error("no body");
+      return body;
+    },
+  };
+}
+
+const JPEG = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+
+function deps(overrides = {}) {
+  return {
+    store: memoryStore(),
+    claude: {
+      identifyCover: async () => ({ found: true, artist: "Miles Davis", album: "Kind of Blue", year: "1959", genre: "Jazz", confidence: "high" }),
+      albumNotes: async () => ({ genre: "Jazz", notes: "Modal jazz landmark." }),
+    },
+    lookupAlbum: async (q) => ({ found: true, ...q, year: "1959", genre: "Jazz", coverUrl: "https://coverartarchive.org/release-group/x/front-500" }),
+    fetchCoverArt: async () => Buffer.from([1, 2, 3]),
+    ...overrides,
+  };
+}
+
+test("signed-out callers get 401, uninvited get 403", async () => {
+  const d = deps();
+  assert.equal((await api.recordsHandler(req({ email: null }), null, d)).status, 401);
+  assert.equal((await api.recordsHandler(req({ roles: ["authenticated"] }), null, d)).status, 403);
+});
+
+test("add, list, edit and delete a record", async () => {
+  const d = deps();
+  const created = await api.recordsHandler(req({ method: "POST", body: { artist: "Nina Simone", album: "Pastel Blues", year: "1965" } }), null, d);
+  assert.equal(created.status, 201);
+  const id = created.jsonBody.id;
+
+  const list = await api.recordsHandler(req(), null, d);
+  assert.equal(list.jsonBody.items.length, 1);
+
+  const edited = await api.recordsHandler(req({ method: "PATCH", params: { id }, body: { genre: "Jazz" } }), null, d);
+  assert.equal(edited.jsonBody.genre, "Jazz");
+  assert.equal(edited.jsonBody.artist, "Nina Simone");
+
+  assert.equal((await api.recordsHandler(req({ method: "DELETE", params: { id } }), null, d)).status, 200);
+  assert.equal((await api.recordsHandler(req(), null, d)).jsonBody.items.length, 0);
+});
+
+test("a second copy needs confirmation", async () => {
+  const d = deps();
+  await api.recordsHandler(req({ method: "POST", body: { artist: "The Beatles", album: "Abbey Road" } }), null, d);
+  const dup = await api.recordsHandler(req({ method: "POST", body: { artist: "Beatles", album: "Abbey Road (2019 Remaster)" } }), null, d);
+  assert.equal(dup.status, 409);
+  assert.equal(dup.jsonBody.duplicates.length, 1);
+  const ok = await api.recordsHandler(req({ method: "POST", body: { artist: "Beatles", album: "Abbey Road", allowDuplicate: true } }), null, d);
+  assert.equal(ok.status, 201);
+});
+
+test("collections are private to each person", async () => {
+  const d = deps();
+  await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "B" } }), null, d);
+  const other = await api.recordsHandler(req({ email: "someone@else.com" }), null, d);
+  assert.equal(other.jsonBody.items.length, 0);
+});
+
+test("wish list warns when you already own it", async () => {
+  const d = deps();
+  await api.recordsHandler(req({ method: "POST", body: { artist: "Prince", album: "Purple Rain" } }), null, d);
+  const res = await api.wishlistHandler(req({ method: "POST", body: { artist: "prince", album: "purple rain", notes: "x" } }), null, d);
+  assert.equal(res.status, 409);
+  const forced = await api.wishlistHandler(req({ method: "POST", body: { artist: "Prince", album: "Purple Rain", allowDuplicate: true } }), null, d);
+  assert.equal(forced.status, 201);
+});
+
+test("covers are stored from an upload or a Cover Art Archive address and served back", async () => {
+  const d = deps();
+  const up = await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "Up", coverData: JPEG } }), null, d);
+  assert.equal(up.jsonBody.hasCover, true);
+  const cover = await api.coverHandler(req({ params: { id: up.jsonBody.id } }), null, d);
+  assert.equal(cover.status, 200);
+  assert.equal(cover.headers["Content-Type"], "image/jpeg");
+
+  const fromUrl = await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "Url", coverUrl: "https://coverartarchive.org/release-group/x/front-500" } }), null, d);
+  assert.equal(fromUrl.jsonBody.hasCover, true);
+
+  const bad = await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "Bad", coverData: "not base64!!" } }), null, d);
+  assert.equal(bad.status, 400);
+});
+
+test("identify returns Claude's answer and copies you own (shop mode)", async () => {
+  const d = deps();
+  await api.recordsHandler(req({ method: "POST", body: { artist: "Miles Davis", album: "Kind Of Blue" } }), null, d);
+  const res = await api.identifyHandler(req({ method: "POST", body: { image: JPEG } }), null, d);
+  assert.equal(res.status, 200);
+  assert.equal(res.jsonBody.album, "Kind of Blue");
+  assert.equal(res.jsonBody.owned.length, 1);
+  assert.equal((await api.identifyHandler(req({ method: "POST", body: {} }), null, d)).status, 400);
+});
+
+test("a missing API key is a clear 503, not a crash", async () => {
+  const d = deps({ claude: { identifyCover: async () => { throw Object.assign(new Error("key not set"), { status: 503 }); } } });
+  const res = await api.identifyHandler(req({ method: "POST", body: { image: JPEG } }), null, d);
+  assert.equal(res.status, 503);
+  assert.match(res.jsonBody.error, /key/);
+});
+
+test("notes and lookup validate input", async () => {
+  const d = deps();
+  assert.equal((await api.notesHandler(req({ method: "POST", body: { artist: "X" } }), null, d)).status, 400);
+  assert.equal((await api.notesHandler(req({ method: "POST", body: { artist: "X", album: "Y" } }), null, d)).jsonBody.genre, "Jazz");
+  assert.equal((await api.lookupHandler(req({ query: { artist: "X" } }), null, d)).status, 400);
+  assert.equal((await api.lookupHandler(req({ query: { artist: "X", album: "Y" } }), null, d)).jsonBody.found, true);
+});
+
+test("normalize and matching", () => {
+  assert.equal(normalize("The Beatles"), "beatles");
+  assert.equal(normalize("Beatles, The"), "beatles");
+  assert.equal(normalize("Abbey Road (Super Deluxe Edition)"), "abbey road");
+  assert.equal(normalize("Simon & Garfunkel"), "simon and garfunkel");
+  assert.equal(normalize("Björk"), "bjork");
+  assert.equal(findMatches([{ artist: "a", album: "b" }], { artist: "A", album: "B!" }).length, 1);
+});
+
+test("schema rejects bad input", () => {
+  assert.ok(clean("records", { artist: "a" }).error);
+  assert.ok(clean("records", { artist: "a", album: "b", year: "71" }).error);
+  assert.ok(clean("records", { artist: "a".repeat(201), album: "b" }).error);
+  assert.deepEqual(clean("records", { artist: " a ", album: "b", evil: 1 }).value, { artist: "a", album: "b" });
+});
+
+test("only Cover Art Archive front covers can be fetched", () => {
+  assert.ok(isCoverArtUrl("https://coverartarchive.org/release-group/1b022e01-4da6-387b-8658-8678046e4cef/front-500"));
+  assert.ok(!isCoverArtUrl("https://evil.example/release-group/1b022e01-4da6-387b-8658-8678046e4cef/front"));
+  assert.ok(!isCoverArtUrl("http://coverartarchive.org/release-group/1b022e01-4da6-387b-8658-8678046e4cef/front"));
+  assert.ok(!isCoverArtUrl("https://coverartarchive.org/../../etc"));
+});
+
+test("MusicBrainz lookup picks the best album match", async () => {
+  const fake = async (url, opts) => {
+    assert.match(opts.headers["User-Agent"], /^RecordCollector\//);
+    return {
+      ok: true,
+      json: async () => ({
+        "release-groups": [
+          { id: "single-id", score: 100, title: "Kind of Blue", "primary-type": "Single" },
+          { id: "album-id", score: 100, title: "Kind of Blue", "primary-type": "Album", "first-release-date": "1959-08-17",
+            "artist-credit": [{ name: "Miles Davis" }], tags: [{ name: "jazz", count: 9 }, { name: "modal", count: 2 }] },
+        ],
+      }),
+    };
+  };
+  const r = await lookupAlbum({ artist: "Miles Davis", album: "Kind of Blue" }, fake);
+  assert.equal(r.mbid, "album-id");
+  assert.equal(r.year, "1959");
+  assert.equal(r.genre, "Jazz");
+  assert.equal(r.coverUrl, "https://coverartarchive.org/release-group/album-id/front-500");
+});

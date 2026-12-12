@@ -1,0 +1,9 @@
+schema: spec-driven
+
+context: |
+  Record Collector: a private web app for one person's vinyl collection (and anyone they invite).
+  Plain HTML, CSS and JS in app/ (no framework, no build step); Azure Functions (Node 22) in api/.
+  Hosted on Azure Static Web Apps (Free plan); data in Azure Table + Blob storage; secrets in Key Vault.
+  Every push to main deploys, so changes land through PRs only.
+  The Anthropic API key must stay server-side: never add a key field to the page or send it to the browser.
+  Every change must keep the tests in tests/ passing and add tests for new behavior.
