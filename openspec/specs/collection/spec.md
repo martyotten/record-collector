@@ -14,7 +14,11 @@ A record SHALL hold artist and album (required, up to 200 characters each), year
 - **THEN** the API answers 400 "year must be four digits, like 1971."
 
 ### Requirement: Collection view
-The Collection tab SHALL show every record as a card with its cover (or a placeholder), album, artist, year and genre, and the header SHALL show the total record count. It SHALL offer a text search across artist, album, genre, notes and year, a genre filter built from the genres in the collection, and sorting by artist, album, year or recently added.
+The Collection tab SHALL show every record as a card with its cover (or a placeholder), album, artist, year and genre, and the header SHALL show the total record count. It SHALL offer a text search across artist, album, genre, notes and year, a genre filter built from the genres in the collection, and sorting by artist (grouped under artist headings), album, year or recently added. Sorting by album, year or recently added shows one ungrouped grid. When a search or filter matches nothing, it SHALL say so.
+
+#### Scenario: Grouped by artist
+- **WHEN** the collection is sorted by "Artist (grouped)", the default
+- **THEN** records appear under one heading per artist with its record count, artists A–Z and each artist's albums A–Z, ignoring case, accents and a leading "The" (so "The Beatles" files under B), and differently written names of one artist ("Prince", "prince") share a heading
 
 #### Scenario: Search
 - **WHEN** the collector types "blue" in the search box

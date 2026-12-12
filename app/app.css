@@ -111,6 +111,9 @@ button:disabled { opacity: .55; cursor: wait; }
 .filters { display: flex; flex-wrap: wrap; gap: .75rem; margin: .75rem 0 1rem; align-items: flex-end; }
 .filters .grow { min-width: 200px; }
 
+.artist-group { margin-bottom: 1.75rem; }
+.artist-group h2 { font-size: 1.15rem; margin: 0 0 .6rem; padding-bottom: .3rem; border-bottom: 2px solid var(--line); display: flex; align-items: baseline; gap: .5rem; }
+.artist-group h2 .count { font-size: .8rem; font-weight: 400; color: var(--ink-soft); }
 .grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .grid li button {
   all: unset; display: block; width: 100%; cursor: pointer; background: var(--card);

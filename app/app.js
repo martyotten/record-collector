@@ -391,37 +391,53 @@
       if (!q) return true;
       return [r.artist, r.album, r.genre, r.notes, r.year].some((v) => (v || "").toLowerCase().includes(q));
     });
-    const by = (k) => (a, b) => (a[k] || "").localeCompare(b[k] || "", undefined, { sensitivity: "base" });
-    const cmp = {
-      artist: (a, b) => by("artist")(a, b) || by("album")(a, b),
-      album: by("album"),
-      year: (a, b) => (a.year || "9999").localeCompare(b.year || "9999") || by("artist")(a, b),
-      added: (a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""),
-    }[sort];
-    items = items.sort(cmp);
-
     const list = $("#collection");
-    list.replaceChildren(
-      ...items.map((r) => {
-        const li = document.createElement("li");
-        const b = document.createElement("button");
-        b.type = "button";
-        b.setAttribute("aria-label", `${r.album} by ${r.artist}. Edit.`);
-        const art = r.hasCover ? Object.assign(document.createElement("img"), { src: coverSrc(r), alt: "", loading: "lazy" }) : Object.assign(document.createElement("div"), { className: "noart", textContent: "♪" });
-        const meta = document.createElement("div");
-        meta.className = "meta";
-        meta.append(
-          Object.assign(document.createElement("div"), { className: "album", textContent: r.album }),
-          Object.assign(document.createElement("div"), { className: "artist", textContent: r.artist }),
-          Object.assign(document.createElement("div"), { className: "sub", textContent: [r.year, r.genre].filter(Boolean).join(" · ") })
-        );
-        b.append(art, meta);
-        b.addEventListener("click", () => openEdit(r));
-        li.append(b);
-        return li;
-      })
-    );
+    if (sort === "artist") {
+      // Grouped: artists A-Z, each with its albums A-Z.
+      list.replaceChildren(
+        ...window.RecordCollection.groupByArtist(items).map((g) => {
+          const section = document.createElement("section");
+          section.className = "artist-group";
+          const h = document.createElement("h2");
+          h.append(g.artist, Object.assign(document.createElement("span"), { className: "count", textContent: ` ${g.records.length} record${g.records.length === 1 ? "" : "s"}` }));
+          const ul = Object.assign(document.createElement("ul"), { className: "grid" });
+          ul.append(...g.records.map((r) => recordCard(r, { showArtist: false })));
+          section.append(h, ul);
+          return section;
+        })
+      );
+    } else {
+      const by = (k) => (a, b) => (a[k] || "").localeCompare(b[k] || "", undefined, { sensitivity: "base", numeric: true });
+      const cmp = {
+        album: (a, b) => by("album")(a, b) || by("artist")(a, b),
+        year: (a, b) => (a.year || "9999").localeCompare(b.year || "9999") || by("artist")(a, b),
+        added: (a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""),
+      }[sort];
+      const ul = Object.assign(document.createElement("ul"), { className: "grid" });
+      ul.append(...items.sort(cmp).map((r) => recordCard(r, { showArtist: true })));
+      list.replaceChildren(ul);
+    }
     $("#collection-empty").hidden = state.records.length > 0;
+    $("#collection-none").hidden = !(state.records.length > 0 && items.length === 0);
+  }
+
+  function recordCard(r, { showArtist }) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-label", `${r.album} by ${r.artist}. Edit.`);
+    const art = r.hasCover
+      ? Object.assign(document.createElement("img"), { src: coverSrc(r), alt: "", loading: "lazy" })
+      : Object.assign(document.createElement("div"), { className: "noart", textContent: "♪" });
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.append(Object.assign(document.createElement("div"), { className: "album", textContent: r.album }));
+    if (showArtist) meta.append(Object.assign(document.createElement("div"), { className: "artist", textContent: r.artist }));
+    meta.append(Object.assign(document.createElement("div"), { className: "sub", textContent: [r.year, r.genre].filter(Boolean).join(" · ") }));
+    b.append(art, meta);
+    b.addEventListener("click", () => openEdit(r));
+    li.append(b);
+    return li;
   }
 
   function openEdit(record) {
