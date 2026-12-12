@@ -25,14 +25,14 @@ The Collection tab SHALL show every record as a card with its cover (or a placeh
 - **THEN** a message suggests scanning a cover or adding one by name
 
 ### Requirement: Edit and delete
-Opening a card SHALL show the review form for that record, where the collector can change any field or the cover, regenerate notes with Claude, save changes, or delete the record after confirming. Deleting a record SHALL delete its cover.
+Opening a card SHALL show the review form for that record, where the collector can change any field, keep the current cover, find covers online, upload one or remove it, regenerate notes with Claude, save changes, or delete the record after confirming. Deleting a record SHALL delete its cover.
 
 #### Scenario: Delete
 - **WHEN** the collector deletes a record and confirms
 - **THEN** the record and its cover are removed and the count goes down by one
 
 ### Requirement: Covers are stored, not linked
-Covers SHALL be stored in the app's own Blob storage, from an uploaded photo or by fetching the Cover Art Archive image at save time, and served only through `/api/covers/{id}` to the record's owner. The server SHALL fetch only `https://coverartarchive.org/release(-group)/{mbid}/front` addresses.
+Covers SHALL be stored in the app's own Blob storage, from a photo sent by the browser or by fetching the chosen online cover at save time, and served only through `/api/covers/{id}` to the record's owner. The server SHALL fetch only HTTPS addresses on `coverartarchive.org`, `*.mzstatic.com` (iTunes) or `*.dzcdn.net` (Deezer), with no user name, password or port; SHALL accept a redirect only to those hosts or `*.archive.org`; and SHALL store only image responses up to 5 MB.
 
 #### Scenario: Other address
 - **WHEN** a save names a cover address on any other host

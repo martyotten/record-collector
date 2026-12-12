@@ -32,7 +32,7 @@ Records, wish list items and covers SHALL be stored under the signed-in person's
 - **THEN** each sees only their own records, wish list and covers
 
 ### Requirement: Locked-down headers
-All responses SHALL carry a Content Security Policy that allows scripts, styles and connections only from the app itself, images only from the app, `data:`/`blob:` URLs and the Cover Art Archive, and SHALL forbid framing. Pages SHALL be marked `noindex`.
+All responses SHALL carry a Content Security Policy that allows scripts, styles and connections only from the app itself, images only from the app, `data:`/`blob:` URLs and the cover hosts (Cover Art Archive, Internet Archive, iTunes, Deezer), and SHALL forbid framing. Pages SHALL be marked `noindex`.
 
 #### Scenario: No inline script
 - **WHEN** the page loads

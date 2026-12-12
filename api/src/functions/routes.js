@@ -7,7 +7,8 @@ const { app } = require("@azure/functions");
 const api = require("../lib/api.js");
 const { getStore } = require("../lib/store.js");
 const claude = require("../lib/claude.js");
-const { lookupAlbum, fetchCoverArt } = require("../lib/musicbrainz.js");
+const { lookupAlbum } = require("../lib/musicbrainz.js");
+const { searchStoreCovers, fetchCoverImage } = require("../lib/covers.js");
 
 // Built on first use, so a missing setting becomes a clear 503 instead of a
 // function that fails to start.
@@ -17,7 +18,8 @@ const deps = {
   },
   claude,
   lookupAlbum,
-  fetchCoverArt,
+  searchStoreCovers,
+  fetchCoverImage,
 };
 
 const route = (name, path, methods, handler) =>

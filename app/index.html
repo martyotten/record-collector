@@ -106,11 +106,15 @@
 
 <template id="review-template">
   <form class="review stack" autocomplete="off">
-    <div class="cover-edit">
-      <img class="cover" alt="Album cover" hidden>
-      <div class="cover-none">No cover</div>
-      <label class="small-btn">Change cover <input type="file" accept="image/*" name="coverFile"></label>
-    </div>
+    <fieldset class="covers">
+      <legend>Cover</legend>
+      <div class="cover-options"></div>
+      <div class="cover-tools">
+        <label class="small-btn">Upload a photo <input type="file" accept="image/*" name="coverFile"></label>
+        <button type="button" class="small-btn" data-action="find-covers">Find covers online</button>
+      </div>
+      <p class="cover-status status" role="status"></p>
+    </fieldset>
     <div class="dup warn" hidden></div>
     <label>Artist <input name="artist" required maxlength="200"></label>
     <label>Album <input name="album" required maxlength="200"></label>
@@ -121,7 +125,7 @@
     <label>Notes <textarea name="notes" rows="4" maxlength="4000"></textarea></label>
     <button type="button" class="secondary" data-action="notes">Write notes and genre with Claude</button>
     <div class="actions"></div>
-    <div class="status" role="status"></div>
+    <div class="status form-status" role="status"></div>
   </form>
 </template>
 </body>

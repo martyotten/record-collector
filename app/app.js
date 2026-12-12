@@ -80,47 +80,104 @@
 
   // ---------- Review form (Scan, Add, Shop and Edit all use it) ----------
 
-  // Fills a review form into `container`. `initial` holds the fields, plus
-  // coverData (a data: URL) or coverUrl (Cover Art Archive) for the preview.
-  // `mode` is "new" (save / wish list buttons) or "edit" (save / delete).
-  function reviewForm(container, initial, { mode = "new", record = null, duplicates = [], onDone } = {}) {
+  // Fills a review form into `container`. `initial` holds the text fields.
+  // Cover choices: `photo` (a data: URL from the camera, offered first),
+  // `covers` (found online: [{ source, label, url }]) and, when editing, the
+  // record's current cover. The collector picks one, or "No cover".
+  function reviewForm(container, initial, { mode = "new", record = null, photo = null, covers = [], duplicates = [], onDone } = {}) {
     container.replaceChildren($("#review-template").content.cloneNode(true));
     const form = $("form", container);
-    const status = $(".status", form);
-    const img = $("img.cover", form);
-    let cover = { coverData: initial.coverData || null, coverUrl: initial.coverUrl || null };
-    let coverChanged = mode === "new";
+    const status = $(".form-status", form);
+    const optionsEl = $(".cover-options", form);
+    const coverStatus = $(".cover-status", form);
+    const groupName = `cover-${Math.random().toString(36).slice(2)}`;
+    const options = [];
+    let seq = 0;
 
     for (const f of ["artist", "album", "year", "genre", "notes"]) form.elements[f].value = initial[f] || "";
 
-    const preview = cover.coverData || cover.coverUrl || (record && coverSrc(record));
-    if (preview) {
-      img.src = preview;
-      img.hidden = false;
-      img.onerror = () => {
-        img.hidden = true;
-        if (cover.coverUrl) cover.coverUrl = null; // no art in the archive
-      };
+    // One radio per choice: { kind: keep | none | data | url, value, src, caption }
+    function addOption(opt, { select = false, before = null } = {}) {
+      if (opt.kind === "url" && options.some((o) => o.kind === "url" && o.value === opt.value)) return null;
+      opt.id = `${groupName}-${seq++}`;
+      const label = document.createElement("label");
+      label.className = "cover-option";
+      const radio = Object.assign(document.createElement("input"), { type: "radio", name: groupName, value: opt.id });
+      label.append(radio);
+      if (opt.src) {
+        const img = Object.assign(document.createElement("img"), { src: opt.src, alt: "", loading: "lazy" });
+        // An online cover that won't load (no art in the archive, dead link)
+        // is dropped rather than offered.
+        if (opt.kind === "url") img.addEventListener("error", () => removeOption(opt));
+        label.append(img);
+      } else {
+        label.append(Object.assign(document.createElement("span"), { className: "noart", textContent: "None", ariaHidden: "true" }));
+      }
+      label.append(Object.assign(document.createElement("span"), { className: "caption", textContent: opt.caption }));
+      opt.label = label;
+      opt.radio = radio;
+      const anchor = before ? options.find((o) => o.kind === before) : null;
+      if (anchor) {
+        optionsEl.insertBefore(label, anchor.label);
+        options.splice(options.indexOf(anchor), 0, opt);
+      } else {
+        optionsEl.append(label);
+        options.push(opt);
+      }
+      if (select) radio.checked = true;
+      return opt;
     }
+
+    function removeOption(opt) {
+      const wasChecked = opt.radio.checked;
+      opt.label.remove();
+      options.splice(options.indexOf(opt), 1);
+      if (wasChecked && options[0]) options[0].radio.checked = true;
+    }
+
+    const selected = () => options.find((o) => o.radio.checked) || null;
+    const onlineOption = (c) => ({ kind: "url", value: c.url, src: c.url, caption: c.source });
+
+    if (mode === "edit" && record && record.hasCover) addOption({ kind: "keep", src: coverSrc(record), caption: "Current cover" });
+    if (photo) addOption({ kind: "data", value: photo, src: photo, caption: "Your photo" });
+    for (const c of covers) addOption(onlineOption(c));
+    addOption({ kind: "none", caption: "No cover" });
+    options[0].radio.checked = true;
+
+    $("input[name=coverFile]", form).addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        const data = await resizeImage(file, 600);
+        addOption({ kind: "data", value: data, src: data, caption: "Your upload" }, { select: true, before: "none" });
+      } catch (err) {
+        setStatus(coverStatus, err.message, true);
+      }
+    });
+
+    $("[data-action=find-covers]", form).addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const { artist, album } = values();
+      if (!artist || !album) return setStatus(coverStatus, "Enter the artist and album first.", true);
+      btn.disabled = true;
+      setStatus(coverStatus, "Searching Cover Art Archive, iTunes and Deezer…");
+      try {
+        const look = await api(`lookup?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`);
+        const added = (look.covers || []).map((c) => addOption(onlineOption(c), { before: "none" })).filter(Boolean);
+        setStatus(coverStatus, added.length ? "Found covers online. Pick one above." : "No other covers found online.");
+      } catch (err) {
+        setStatus(coverStatus, err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     if (duplicates.length) {
       const dup = $(".dup", form);
       dup.hidden = false;
       dup.textContent = `You already own ${duplicates.length === 1 ? "a copy" : duplicates.length + " copies"} of this record.`;
     }
-
-    form.elements.coverFile.addEventListener("change", async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      try {
-        cover = { coverData: await resizeImage(file, 600), coverUrl: null };
-        coverChanged = true;
-        img.src = cover.coverData;
-        img.hidden = false;
-      } catch (err) {
-        setStatus(status, err.message, true);
-      }
-    });
 
     $("[data-action=notes]", form).addEventListener("click", async (e) => {
       const btn = e.currentTarget;
@@ -146,6 +203,15 @@
       return v;
     }
 
+    function coverFields() {
+      const c = selected();
+      if (!c) return {};
+      if (c.kind === "data") return { coverData: c.value };
+      if (c.kind === "url") return { coverUrl: c.value };
+      if (c.kind === "none" && record && record.hasCover) return { removeCover: true };
+      return {};
+    }
+
     function addButton(label, cls, handler) {
       const b = document.createElement("button");
       b.type = "button";
@@ -166,14 +232,12 @@
       return b;
     }
 
-    const coverFields = () => (coverChanged ? (cover.coverData ? { coverData: cover.coverData } : cover.coverUrl ? { coverUrl: cover.coverUrl } : {}) : {});
-
     async function saveRecord(allowDuplicate = false) {
       try {
-        const item = await api("records", { method: "POST", body: { ...values(), ...coverFields(), allowDuplicate } });
+        const { warning, ...item } = await api("records", { method: "POST", body: { ...values(), ...coverFields(), allowDuplicate } });
         state.records.push(item);
         renderAll();
-        setStatus(status, `Saved “${item.album}” to your collection.`);
+        setStatus(status, warning || `Saved “${item.album}” to your collection.`, !!warning);
         onDone && onDone("saved", item);
       } catch (err) {
         if (err.status === 409 && !allowDuplicate) {
@@ -206,10 +270,10 @@
       addButton("Add to wish list", "secondary", () => saveWish());
     } else {
       addButton("Save changes", "", async () => {
-        const body = { ...values(), ...coverFields() };
-        const item = await api(`records/${encodeURIComponent(record.id)}`, { method: "PATCH", body });
+        const { warning, ...item } = await api(`records/${encodeURIComponent(record.id)}`, { method: "PATCH", body: { ...values(), ...coverFields() } });
         state.records = state.records.map((r) => (r.id === item.id ? item : r));
         renderAll();
+        if (warning) return setStatus(status, warning, true);
         onDone && onDone("updated", item);
       });
       addButton("Delete", "danger", async () => {
@@ -221,6 +285,15 @@
       });
     }
     return form;
+  }
+
+  // Album lookup that never throws: MusicBrainz details plus cover choices.
+  async function lookup(artist, album) {
+    try {
+      return await api(`lookup?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`);
+    } catch {
+      return { found: false, covers: [] };
+    }
   }
 
   // ---------- Scan ----------
@@ -246,18 +319,15 @@
         setStatus(statusEl, "Claude couldn't tell which album this is. Try a straighter photo with less glare, or add it by name.", true);
         return;
       }
-      // Prefer clean archive art over the snapshot when MusicBrainz knows it.
-      let coverUrl = null;
-      try {
-        const look = await api(`lookup?artist=${encodeURIComponent(result.artist)}&album=${encodeURIComponent(result.album)}`);
-        if (look.found) coverUrl = look.coverUrl;
-        if (!result.year && look.year) result.year = look.year;
-      } catch {
-        /* the photo still works as the cover */
-      }
+      // Keep the photo and offer covers found online beside it.
+      setStatus(statusEl, "Finding cover art…");
+      const look = await lookup(result.artist, result.album);
+      if (!result.year && look.year) result.year = look.year;
       const conf = result.confidence === "high" ? "" : ` (${result.confidence} confidence, check it)`;
-      setStatus(statusEl, `Found: ${result.artist}, “${result.album}”${conf}.`);
-      reviewForm(review, { ...result, coverUrl, coverData: coverUrl ? null : image }, {
+      setStatus(statusEl, `Found: ${result.artist}, “${result.album}”${conf}. Choose a cover below.`);
+      reviewForm(review, result, {
+        photo: image,
+        covers: look.covers || [],
         duplicates: result.owned || [],
         onDone: (what) => {
           if (what === "saved" || what === "wished") setStatus(statusEl, "Done. Scan another?");
@@ -281,10 +351,13 @@
     setStatus(statusEl, "Looking it up on MusicBrainz…");
     try {
       const look = await api(`lookup?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`);
-      if (look.found) setStatus(statusEl, "Found it. Check the details, then save.");
-      else setStatus(statusEl, "No match on MusicBrainz. You can still fill in the details and save.");
+      const n = (look.covers || []).length;
+      const coverNote = n ? ` Pick one of the ${n} cover${n === 1 ? "" : "s"} found online, or upload your own.` : " No covers found online; you can upload one.";
+      if (look.found) setStatus(statusEl, "Found it. Check the details, then save." + coverNote);
+      else setStatus(statusEl, "No match on MusicBrainz. Fill in the details and save." + coverNote);
       const initial = look.found ? look : { artist, album };
       reviewForm($("#manual-review"), initial, {
+        covers: look.covers || [],
         duplicates: look.owned || [],
         onDone: () => {
           form.reset();
@@ -401,15 +474,11 @@
     showTab("manual");
     const statusEl = $("#manual-status");
     setStatus(statusEl, "Looking it up on MusicBrainz…");
-    let initial = { artist: w.artist, album: w.album, notes: w.notes };
-    try {
-      const look = await api(`lookup?artist=${encodeURIComponent(w.artist)}&album=${encodeURIComponent(w.album)}`);
-      if (look.found) initial = { ...look, notes: w.notes };
-    } catch {
-      /* fill by hand */
-    }
-    setStatus(statusEl, "Check the details, then save. It will come off your wish list.");
+    const look = await lookup(w.artist, w.album);
+    const initial = look.found ? { ...look, notes: w.notes } : { artist: w.artist, album: w.album, notes: w.notes };
+    setStatus(statusEl, "Check the details and pick a cover, then save. It will come off your wish list.");
     reviewForm($("#manual-review"), initial, {
+      covers: look.covers || [],
       onDone: async (what) => {
         if (what !== "saved") return;
         try {
@@ -512,8 +581,11 @@
       again.addEventListener("click", () => $("#shop-photo").click());
       const add = Object.assign(document.createElement("button"), { type: "button", textContent: owned.length ? "Add another copy" : "Add to collection" });
       const review = document.createElement("div");
-      add.addEventListener("click", () => {
-        reviewForm(review, { ...result, coverData: image }, { duplicates: owned });
+      add.addEventListener("click", async () => {
+        add.disabled = true;
+        const look = await lookup(result.artist, result.album);
+        if (!result.year && look.year) result.year = look.year;
+        reviewForm(review, result, { photo: image, covers: look.covers || [], duplicates: owned });
         add.remove();
       });
       actions.append(again, add);

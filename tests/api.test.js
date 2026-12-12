@@ -8,7 +8,7 @@ const api = require("../api/src/lib/api.js");
 const { memoryStore } = require("../api/src/lib/store.js");
 const { normalize, findMatches } = require("../api/src/lib/match.js");
 const { clean } = require("../api/src/lib/schema.js");
-const { isCoverArtUrl, lookupAlbum } = require("../api/src/lib/musicbrainz.js");
+const { lookupAlbum } = require("../api/src/lib/musicbrainz.js");
 
 const principal = (email, roles = ["anonymous", "authenticated", "collector"]) =>
   Buffer.from(JSON.stringify({ userId: "u1", userDetails: email, userRoles: roles, identityProvider: "aad" })).toString("base64");
@@ -37,8 +37,12 @@ function deps(overrides = {}) {
       identifyCover: async () => ({ found: true, artist: "Miles Davis", album: "Kind of Blue", year: "1959", genre: "Jazz", confidence: "high" }),
       albumNotes: async () => ({ genre: "Jazz", notes: "Modal jazz landmark." }),
     },
-    lookupAlbum: async (q) => ({ found: true, ...q, year: "1959", genre: "Jazz", coverUrl: "https://coverartarchive.org/release-group/x/front-500" }),
-    fetchCoverArt: async () => Buffer.from([1, 2, 3]),
+    lookupAlbum: async (q) => ({
+      found: true, ...q, year: "1959", genre: "Jazz", coverUrl: "https://coverartarchive.org/release-group/x/front-500",
+      covers: [{ source: "Cover Art Archive", label: "Kind of Blue", url: "https://coverartarchive.org/release-group/x/front-500" }],
+    }),
+    searchStoreCovers: async () => [{ source: "iTunes", label: "Miles Davis – Kind of Blue", url: "https://is1-ssl.mzstatic.com/x/600x600bb.jpg" }],
+    fetchCoverImage: async () => Buffer.from([1, 2, 3]),
     ...overrides,
   };
 }
@@ -92,7 +96,7 @@ test("wish list warns when you already own it", async () => {
   assert.equal(forced.status, 201);
 });
 
-test("covers are stored from an upload or a Cover Art Archive address and served back", async () => {
+test("covers are stored from an upload or an online address and served back", async () => {
   const d = deps();
   const up = await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "Up", coverData: JPEG } }), null, d);
   assert.equal(up.jsonBody.hasCover, true);
@@ -148,13 +152,6 @@ test("schema rejects bad input", () => {
   assert.deepEqual(clean("records", { artist: " a ", album: "b", evil: 1 }).value, { artist: "a", album: "b" });
 });
 
-test("only Cover Art Archive front covers can be fetched", () => {
-  assert.ok(isCoverArtUrl("https://coverartarchive.org/release-group/1b022e01-4da6-387b-8658-8678046e4cef/front-500"));
-  assert.ok(!isCoverArtUrl("https://evil.example/release-group/1b022e01-4da6-387b-8658-8678046e4cef/front"));
-  assert.ok(!isCoverArtUrl("http://coverartarchive.org/release-group/1b022e01-4da6-387b-8658-8678046e4cef/front"));
-  assert.ok(!isCoverArtUrl("https://coverartarchive.org/../../etc"));
-});
-
 test("MusicBrainz lookup picks the best album match", async () => {
   const fake = async (url, opts) => {
     assert.match(opts.headers["User-Agent"], /^RecordCollector\//);
@@ -174,4 +171,37 @@ test("MusicBrainz lookup picks the best album match", async () => {
   assert.equal(r.year, "1959");
   assert.equal(r.genre, "Jazz");
   assert.equal(r.coverUrl, "https://coverartarchive.org/release-group/album-id/front-500");
+});
+
+test("lookup offers covers from every source, archive first", async () => {
+  const res = await api.lookupHandler(req({ query: { artist: "Miles Davis", album: "Kind of Blue" } }), null, deps());
+  assert.deepEqual(res.jsonBody.covers.map((c) => c.source), ["Cover Art Archive", "iTunes"]);
+});
+
+test("lookup still offers store covers when MusicBrainz has no match or is down", async () => {
+  const none = await api.lookupHandler(req({ query: { artist: "X", album: "Y" } }), null, deps({ lookupAlbum: async () => ({ found: false, covers: [] }) }));
+  assert.equal(none.jsonBody.found, false);
+  assert.equal(none.jsonBody.covers.length, 1);
+  const down = await api.lookupHandler(req({ query: { artist: "X", album: "Y" } }), null, deps({ lookupAlbum: async () => { throw Object.assign(new Error("MusicBrainz didn't answer."), { status: 502 }); } }));
+  assert.equal(down.status, 200);
+  assert.equal(down.jsonBody.found, false);
+  assert.equal(down.jsonBody.covers.length, 1);
+});
+
+test("a chosen online cover that can't be fetched saves the record with a warning", async () => {
+  const d = deps({ fetchCoverImage: async () => null });
+  const res = await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "B", coverUrl: "https://is1-ssl.mzstatic.com/x.jpg" } }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal(res.jsonBody.hasCover, undefined);
+  assert.match(res.jsonBody.warning, /cover/i);
+});
+
+test("editing can replace a cover with an online one or remove it", async () => {
+  const d = deps();
+  const { jsonBody: rec } = await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "B" } }), null, d);
+  const withCover = await api.recordsHandler(req({ method: "PATCH", params: { id: rec.id }, body: { coverUrl: "https://is1-ssl.mzstatic.com/x.jpg" } }), null, d);
+  assert.equal(withCover.jsonBody.hasCover, true);
+  const removed = await api.recordsHandler(req({ method: "PATCH", params: { id: rec.id }, body: { removeCover: true } }), null, d);
+  assert.equal(removed.jsonBody.hasCover, false);
+  assert.equal((await api.coverHandler(req({ params: { id: rec.id } }), null, d)).status, 404);
 });

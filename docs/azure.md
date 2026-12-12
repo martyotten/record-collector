@@ -75,9 +75,11 @@ Console. **Limiting spend:** set a monthly limit in the Claude Console.
   checks the role again (`api/src/lib/auth.js`).
 - **Data.** Every row's partition key is the signed-in email, so each invited
   person has a separate collection (`api/src/lib/store.js`).
-- **Covers.** Saved in the private `covers` container, from your photo or by
-  fetching the Cover Art Archive image when you save, and served only through
-  `/api/covers/{id}`.
+- **Covers.** You choose each record's cover: your scan photo, an upload, or
+  one found online (Cover Art Archive via MusicBrainz, iTunes, Deezer; all free,
+  no keys). The chosen image is saved in the private `covers` container and
+  served only through `/api/covers/{id}`. The server only downloads from those
+  image hosts (`api/src/lib/covers.js`).
 - **MusicBrainz.** `/api/lookup` calls MusicBrainz with a User-Agent naming
   the app and its address (`MUSICBRAINZ_CONTACT`), as MusicBrainz asks.
 
