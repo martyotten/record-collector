@@ -14,25 +14,35 @@ A record SHALL hold artist and album (required, up to 200 characters each), year
 - **THEN** the API answers 400 "year must be four digits, like 1971."
 
 ### Requirement: Collection view
-The Collection tab SHALL show every record as a card with its cover (or a placeholder), album, artist, year and genre, and the header SHALL show the total record count. It SHALL offer a text search across artist, album, genre, notes and year, a genre filter built from the genres in the collection, and sorting by artist, album, year or recently added.
+The Collection tab SHALL show a summary line ("161 records · 71 artists") and SHALL offer a text search across artist, album, genre, notes and year, a genre filter built from the genres in the collection, and sorting by artist (grouped), album, year or recently added. The header SHALL show the total record count. When a search or filter matches nothing, it SHALL say so.
+
+Sorted by artist (the default), the collection SHALL be a list of artist rows, A–Z, each with a letter badge ("#" for names starting with a digit or symbol), the artist's name and album count. Each row SHALL open and close (a native disclosure, operable by keyboard) to show that artist's albums A–Z as rows with a small cover thumbnail (or a placeholder), the title, the year and a genre tag ("No genre" when empty). Ordering SHALL ignore case, accents and a leading "The", and differently written names of one artist SHALL share a row. Rows the collector opened SHALL stay open when the list redraws; while a search or genre filter is active, every matching artist row SHALL be open. Sorting by album, year or recently added SHALL show one list of album rows that also name the artist.
+
+#### Scenario: Grouped by artist
+- **WHEN** the collector opens Collection
+- **THEN** they see one collapsed row per artist ("AC/DC · 2 albums"), and opening "AC/DC" shows "Back in Black" and "Highway to Hell" with thumbnails, years and genre tags
+
+#### Scenario: Record-shop order
+- **WHEN** the collection holds "The Beatles", "Badfinger" and "10cc"
+- **THEN** "10cc" comes first under "#", and "The Beatles" files under B after "Badfinger"
 
 #### Scenario: Search
 - **WHEN** the collector types "blue" in the search box
-- **THEN** only records whose artist, album, genre, notes or year contain "blue" are shown
+- **THEN** only records whose artist, album, genre, notes or year contain "blue" are shown, with their artist rows open
 
 #### Scenario: Empty collection
 - **WHEN** the collection has no records
 - **THEN** a message suggests scanning a cover or adding one by name
 
 ### Requirement: Edit and delete
-Opening a card SHALL show the review form for that record, where the collector can change any field or the cover, regenerate notes with Claude, save changes, or delete the record after confirming. Deleting a record SHALL delete its cover.
+Choosing an album row SHALL show the review form for that record, where the collector can change any field, keep the current cover, find covers online, upload one or remove it, regenerate notes with Claude, save changes, or delete the record after confirming. Deleting a record SHALL delete its cover.
 
 #### Scenario: Delete
 - **WHEN** the collector deletes a record and confirms
 - **THEN** the record and its cover are removed and the count goes down by one
 
 ### Requirement: Covers are stored, not linked
-Covers SHALL be stored in the app's own Blob storage, from an uploaded photo or by fetching the Cover Art Archive image at save time, and served only through `/api/covers/{id}` to the record's owner. The server SHALL fetch only `https://coverartarchive.org/release(-group)/{mbid}/front` addresses.
+Covers SHALL be stored in the app's own Blob storage, from a photo sent by the browser or by fetching the chosen online cover at save time, and served only through `/api/covers/{id}` to the record's owner. The server SHALL fetch only HTTPS addresses on `coverartarchive.org`, `*.mzstatic.com` (iTunes) or `*.dzcdn.net` (Deezer), with no user name, password or port; SHALL accept a redirect only to those hosts or `*.archive.org`; and SHALL store only image responses up to 5 MB.
 
 #### Scenario: Other address
 - **WHEN** a save names a cover address on any other host

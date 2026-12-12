@@ -24,7 +24,7 @@
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://coverartarchive.org https://*.archive.org; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://coverartarchive.org https://*.archive.org https://*.mzstatic.com https://*.dzcdn.net; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
   },
   "platform": {
     "apiRuntime": "node:22"

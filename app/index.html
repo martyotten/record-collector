@@ -8,6 +8,7 @@
 <title>Record Collector</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
+<script src="/collection.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -47,14 +48,16 @@
       <label class="grow">Search <input type="search" id="search" placeholder="Artist, album, genre, notes"></label>
       <label>Genre <select id="genre-filter"><option value="">All</option></select></label>
       <label>Sort <select id="sort">
-        <option value="artist">Artist</option>
+        <option value="artist">Artist (grouped)</option>
         <option value="album">Album</option>
         <option value="year">Year</option>
         <option value="added">Recently added</option>
       </select></label>
     </div>
+    <p id="collection-summary" class="summary" aria-live="polite"></p>
     <p id="collection-empty" class="empty" hidden>No records yet. Scan a cover or add one by name.</p>
-    <ul id="collection" class="grid"></ul>
+    <p id="collection-none" class="empty" role="status" hidden>No records match your search.</p>
+    <div id="collection"></div>
   </section>
 
   <section id="tab-wishlist" class="tab" aria-labelledby="t-wishlist" hidden>
@@ -106,11 +109,15 @@
 
 <template id="review-template">
   <form class="review stack" autocomplete="off">
-    <div class="cover-edit">
-      <img class="cover" alt="Album cover" hidden>
-      <div class="cover-none">No cover</div>
-      <label class="small-btn">Change cover <input type="file" accept="image/*" name="coverFile"></label>
-    </div>
+    <fieldset class="covers">
+      <legend>Cover</legend>
+      <div class="cover-options"></div>
+      <div class="cover-tools">
+        <label class="small-btn">Upload a photo <input type="file" accept="image/*" name="coverFile"></label>
+        <button type="button" class="small-btn" data-action="find-covers">Find covers online</button>
+      </div>
+      <p class="cover-status status" role="status"></p>
+    </fieldset>
     <div class="dup warn" hidden></div>
     <label>Artist <input name="artist" required maxlength="200"></label>
     <label>Album <input name="album" required maxlength="200"></label>
@@ -121,7 +128,7 @@
     <label>Notes <textarea name="notes" rows="4" maxlength="4000"></textarea></label>
     <button type="button" class="secondary" data-action="notes">Write notes and genre with Claude</button>
     <div class="actions"></div>
-    <div class="status" role="status"></div>
+    <div class="status form-status" role="status"></div>
   </form>
 </template>
 </body>

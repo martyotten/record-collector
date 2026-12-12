@@ -55,7 +55,7 @@ const sortByArtist = (a, b) =>
 
 // /api/records/{id?} and /api/wishlist/{id?}
 function collectionHandler(kind) {
-  return guarded(async (request, ownerId, { store, fetchCoverArt }) => {
+  return guarded(async (request, ownerId, { store, fetchCoverImage }) => {
     const id = request.params && request.params.id;
     const method = request.method;
 
@@ -90,15 +90,18 @@ function collectionHandler(kind) {
 
       const now = new Date().toISOString();
       const item = { id: newId(), ...value, createdAt: now, updatedAt: now };
+      let warning;
       if (kind === "records") {
-        const cover = await coverFrom(body, fetchCoverArt);
+        const cover = await coverFrom(body, fetchCoverImage);
         if (cover) {
           await store.putCover(ownerId, item.id, cover, "image/jpeg");
           item.hasCover = true;
+        } else if (body.coverUrl) {
+          warning = COVER_WARNING;
         }
       }
       await store.put(kind, ownerId, item);
-      return json(201, item);
+      return json(201, warning ? { ...item, warning } : item);
     }
 
     if (method === "PATCH" && id) {
@@ -108,19 +111,22 @@ function collectionHandler(kind) {
       const { value, error } = clean(kind, body, { partial: true });
       if (error) return fail(400, error);
       const item = { ...existing, ...value, updatedAt: new Date().toISOString() };
+      let warning;
       if (kind === "records") {
         if (body.removeCover === true) {
           await store.removeCover(ownerId, id);
           item.hasCover = false;
         }
-        const cover = await coverFrom(body, fetchCoverArt);
+        const cover = await coverFrom(body, fetchCoverImage);
         if (cover) {
           await store.putCover(ownerId, id, cover, "image/jpeg");
           item.hasCover = true;
+        } else if (body.coverUrl) {
+          warning = COVER_WARNING;
         }
       }
       await store.put(kind, ownerId, item);
-      return json(200, item);
+      return json(200, warning ? { ...item, warning } : item);
     }
 
     if (method === "DELETE" && id) {
@@ -133,16 +139,18 @@ function collectionHandler(kind) {
   });
 }
 
-// A cover arrives as an uploaded photo (coverData) or a Cover Art Archive
-// address from the lookup (coverUrl), which is fetched and stored here so the
+const COVER_WARNING = "Saved, but that cover couldn't be downloaded. Try another one from Edit.";
+
+// A cover arrives as a photo from the browser (coverData) or the address of a
+// cover found online (coverUrl), which is fetched and stored here so the
 // collection never depends on another site staying up.
-async function coverFrom(body, fetchCoverArt) {
+async function coverFrom(body, fetchCoverImage) {
   if (body.coverData) {
     const img = decodeImage(body.coverData);
     if (!img) throw Object.assign(new Error("The cover image couldn't be read (JPEG under 4 MB)."), { status: 400 });
     return img.bytes;
   }
-  if (body.coverUrl && fetchCoverArt) return fetchCoverArt(body.coverUrl);
+  if (typeof body.coverUrl === "string" && fetchCoverImage) return fetchCoverImage(body.coverUrl);
   return null;
 }
 
@@ -176,14 +184,20 @@ const notesHandler = guarded(async (request, ownerId, { claude }) => {
   return json(200, await claude.albumNotes(value));
 });
 
-// GET /api/lookup?artist=&album=  -> MusicBrainz match, plus copies you own
-const lookupHandler = guarded(async (request, ownerId, { store, lookupAlbum }) => {
+// GET /api/lookup?artist=&album=  -> MusicBrainz match, cover choices from
+// Cover Art Archive, iTunes and Deezer, plus copies you own. If MusicBrainz
+// is down, the store covers still come back.
+const lookupHandler = guarded(async (request, ownerId, { store, lookupAlbum, searchStoreCovers }) => {
   const q = request.query;
   const { value, error } = clean("wishlist", { artist: q.get("artist"), album: q.get("album") });
   if (error) return fail(400, error);
-  const result = await lookupAlbum(value);
-  const owned = findMatches(await store.list("records", ownerId), value);
-  return json(200, { ...result, owned });
+  const [mb, stores, records] = await Promise.all([
+    lookupAlbum(value).catch(() => ({ found: false, covers: [] })),
+    searchStoreCovers ? searchStoreCovers(value).catch(() => []) : [],
+    store.list("records", ownerId),
+  ]);
+  const covers = [...(mb.covers || []), ...stores];
+  return json(200, { ...mb, covers, owned: findMatches(records, value) });
 });
 
 module.exports = {

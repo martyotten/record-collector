@@ -20,7 +20,7 @@ function pickGenre(group) {
   return top ? top.replace(/\b\w/g, (c) => c.toUpperCase()) : "";
 }
 
-// -> { found, artist, album, year, genre, coverUrl, mbid }
+// -> { found, artist, album, year, genre, coverUrl, covers, mbid }
 async function lookupAlbum({ artist, album }, fetchImpl = fetch) {
   const query = `artist:${quote(artist)} AND releasegroup:${quote(album)}`;
   const url = `${MB}?query=${encodeURIComponent(query)}&fmt=json&limit=5`;
@@ -29,7 +29,13 @@ async function lookupAlbum({ artist, album }, fetchImpl = fetch) {
   const data = await res.json();
   const groups = (data["release-groups"] || []).filter((g) => (g.score || 0) >= 80);
   const best = groups.find((g) => g["primary-type"] === "Album") || groups[0];
-  if (!best) return { found: false };
+  if (!best) return { found: false, covers: [] };
+  // The best match first, then up to two more, so a reissue's art is offered too.
+  const covers = [best, ...groups.filter((g) => g !== best)].slice(0, 3).map((g) => ({
+    source: "Cover Art Archive",
+    label: g.title + (g["first-release-date"] ? ` (${g["first-release-date"].slice(0, 4)})` : ""),
+    url: `${CAA}${g.id}/front-500`,
+  }));
   const credit = (best["artist-credit"] || []).map((c) => c.name + (c.joinphrase || "")).join("");
   return {
     found: true,
@@ -37,31 +43,10 @@ async function lookupAlbum({ artist, album }, fetchImpl = fetch) {
     album: best.title || album,
     year: (best["first-release-date"] || "").slice(0, 4),
     genre: pickGenre(best),
-    coverUrl: `${CAA}${best.id}/front-500`,
+    coverUrl: covers[0].url,
+    covers,
     mbid: best.id,
   };
 }
 
-// Only Cover Art Archive images are fetched server-side, so this can't be
-// used to make the function fetch arbitrary addresses.
-function isCoverArtUrl(url) {
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" && u.hostname === "coverartarchive.org" && /^\/release(-group)?\/[0-9a-f-]{36}\/front(-\d+)?$/.test(u.pathname);
-  } catch {
-    return false;
-  }
-}
-
-async function fetchCoverArt(url, fetchImpl = fetch) {
-  if (!isCoverArtUrl(url)) return null;
-  const res = await fetchImpl(url, { headers: { "User-Agent": userAgent() }, redirect: "follow" });
-  if (!res.ok) return null;
-  const type = res.headers.get("content-type") || "";
-  if (!type.startsWith("image/")) return null;
-  const bytes = Buffer.from(await res.arrayBuffer());
-  if (bytes.length > 5 * 1024 * 1024) return null;
-  return bytes;
-}
-
-module.exports = { lookupAlbum, fetchCoverArt, isCoverArtUrl, pickGenre };
+module.exports = { lookupAlbum, pickGenre };

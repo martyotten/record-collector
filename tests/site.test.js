@@ -34,6 +34,13 @@ test("the CSP allows no inline script and only our own API", () => {
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
 });
 
+test("the CSP lets the page preview covers from the hosts the API can fetch", () => {
+  const csp = config.globalHeaders["Content-Security-Policy"];
+  for (const host of ["https://coverartarchive.org", "https://*.archive.org", "https://*.mzstatic.com", "https://*.dzcdn.net"]) {
+    assert.ok(csp.includes(host), host);
+  }
+});
+
 test("the page has no inline script or style", () => {
   const html = read("app/index.html");
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
