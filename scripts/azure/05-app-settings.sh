@@ -19,7 +19,8 @@
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
-vault=$(vault_name)
+host=$(site_hostname)
+vault=$(vault_name) || die "Couldn't list Key Vaults in $RESOURCE_GROUP."
 [ -n "$vault" ] || { echo "No Key Vault in $RESOURCE_GROUP yet. Run: $(dirname "$0")/03-deploy.sh --apply" >&2; exit 1; }
 
 has_key=$(az keyvault secret list --vault-name "$vault" --query "[?name=='anthropic-api-key'] | length(@)" -o tsv)
@@ -36,9 +37,12 @@ if [ "${1:-}" = "--rotate" ] || [ "$has_key" = "0" ]; then
 fi
 
 step "Copying secrets from $vault into $SITE_NAME's app settings"
-anthropic=$(az keyvault secret show --vault-name "$vault" --name anthropic-api-key --query value -o tsv)
-storage=$(az keyvault secret show --vault-name "$vault" --name storage-connection-string --query value -o tsv)
-host=$(az staticwebapp show --name "$SITE_NAME" --resource-group "$RESOURCE_GROUP" --query defaultHostname -o tsv)
+anthropic=$(az keyvault secret show --vault-name "$vault" --name anthropic-api-key --query value -o tsv) \
+  || die "Couldn't read anthropic-api-key from $vault."
+storage=$(az keyvault secret show --vault-name "$vault" --name storage-connection-string --query value -o tsv) \
+  || die "Couldn't read storage-connection-string from $vault. Run: scripts/azure/03-deploy.sh --apply"
+[ -n "$anthropic" ] || die "anthropic-api-key in $vault is empty. Run: $0 --rotate"
+[ -n "$storage" ] || die "storage-connection-string in $vault is empty. Run: scripts/azure/03-deploy.sh --apply"
 az staticwebapp appsettings set --name "$SITE_NAME" --resource-group "$RESOURCE_GROUP" \
   --setting-names "ANTHROPIC_API_KEY=$anthropic" "STORAGE_CONNECTION_STRING=$storage" "MUSICBRAINZ_CONTACT=https://$host" \
   --query 'properties | keys(@)' -o tsv

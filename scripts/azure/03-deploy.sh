@@ -16,7 +16,8 @@ mode="${1:-}"
 case "$mode" in --preview|--apply) ;; *) echo "Usage: $0 --preview|--apply" >&2; exit 2 ;; esac
 
 # You get permission to manage the vault's secrets (Key Vault Secrets Officer).
-ADMIN_PRINCIPAL_ID="$(az ad signed-in-user show --query id -o tsv)"
+ADMIN_PRINCIPAL_ID="$(az ad signed-in-user show --query id -o tsv)" || die "Couldn't read your Azure account's object id. Run: az login"
+[ -n "$ADMIN_PRINCIPAL_ID" ] || die "Couldn't read your Azure account's object id. Run: az login"
 export ADMIN_PRINCIPAL_ID
 
 args=(--resource-group "$RESOURCE_GROUP" --name record-collector-main

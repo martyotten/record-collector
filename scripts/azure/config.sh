@@ -14,3 +14,15 @@ step() { printf '\n==> %s\n' "$*"; }
 
 # The Key Vault's name is unique per resource group, so look it up.
 vault_name() { az keyvault list --resource-group "$RESOURCE_GROUP" --query "[0].name" -o tsv; }
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+# Prints the Static Web App's address, or stops the script with a clear
+# message if the site hasn't been created yet (03-deploy.sh --apply).
+site_hostname() {
+  local host
+  host=$(az staticwebapp show --name "$SITE_NAME" --resource-group "$RESOURCE_GROUP" --query defaultHostname -o tsv) \
+    || die "Static Web App $SITE_NAME not found in $RESOURCE_GROUP. Run: scripts/azure/03-deploy.sh --apply"
+  [ -n "$host" ] || die "Static Web App $SITE_NAME has no address yet. Run: scripts/azure/03-deploy.sh --apply"
+  printf '%s' "$host"
+}

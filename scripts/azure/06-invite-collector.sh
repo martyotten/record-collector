@@ -14,7 +14,9 @@ set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
 email="${COLLECTOR_EMAIL:-$(az account show --query user.name -o tsv)}"
-domain="${DOMAIN:-$(az staticwebapp show --name "$SITE_NAME" --resource-group "$RESOURCE_GROUP" --query defaultHostname -o tsv)}"
+[ -n "$email" ] || die "No email to invite. Set COLLECTOR_EMAIL=you@example.com"
+host=$(site_hostname)
+domain="${DOMAIN:-$host}"
 
 step "Inviting $email as a collector on $domain"
 az staticwebapp users invite --name "$SITE_NAME" --resource-group "$RESOURCE_GROUP" \
