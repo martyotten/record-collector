@@ -7,8 +7,8 @@
 
 ## 2. "Got it" moves an item into the collection (API)
 
-- [ ] 2.1 Write failing tests for `wishlistGotHandler`: moving an item with a cover creates a record (new id, same fields, `hasCover`, cover bytes readable under the record id), removes the item and its cover, and answers 201; an owned match answers 409 and changes nothing; `allowDuplicate: true` moves it anyway; a missing id answers 404; signed-out callers get 401. Verify they fail
-- [ ] 2.2 Add `wishlistGotHandler` to `api/src/lib/api.js` (load, duplicate check, save record with copied cover, then delete item and cover, with a warning if that delete fails) and register `wishlist-got` at `wishlist/{id}/got` (POST) in `api/src/functions/routes.js`. Verify 2.1 passes, and that `tests/site.test.js` still finds every route behind the collector role
+- [x] 2.1 Write failing tests for `wishlistGotHandler`: moving an item with a cover creates a record (new id, same fields, `hasCover`, cover bytes readable under the record id), removes the item and its cover, and answers 201; an owned match answers 409 and changes nothing; `allowDuplicate: true` moves it anyway; a missing id answers 404; signed-out callers get 401. Verify they fail
+- [x] 2.2 Add `wishlistGotHandler` to `api/src/lib/api.js` (load, duplicate check, save record with copied cover, then delete item and cover, with a warning if that delete fails) and register `wishlist-got` at `wishlist/{id}/got` (POST) in `api/src/functions/routes.js`. Verify 2.1 passes, and that `tests/site.test.js` still finds every route behind the collector role
 
 ## 3. Adding to the wish list uses lookup and the review form (page)
 

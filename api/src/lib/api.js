@@ -137,6 +137,40 @@ function collectionHandler(kind) {
 
 const COVER_WARNING = "Saved, but that cover couldn't be downloaded. Try another one from Edit.";
 
+// POST /api/wishlist/{id}/got  { allowDuplicate? }  -> 201 { record, removed }
+// "Got it": the wish list item becomes a record with a new id, its cover is
+// copied across, and only then is the item removed. A failure partway leaves
+// an extra wish list item, never a lost record.
+const wishlistGotHandler = guarded(async (request, ownerId, { store }) => {
+  const id = request.params && request.params.id;
+  const wish = id ? await store.get("wishlist", ownerId, id) : null;
+  if (!wish) return fail(404, "Not found.");
+  const body = (await readJson(request)) || {};
+
+  const owned = findMatches(await store.list("records", ownerId), wish);
+  if (owned.length && body.allowDuplicate !== true) {
+    return json(409, { error: "You already own this record.", duplicates: owned });
+  }
+
+  const now = new Date().toISOString();
+  const { value } = clean("records", wish);
+  const record = { id: newId(), ...value, createdAt: now, updatedAt: now };
+  const cover = wish.hasCover ? await store.getCover(ownerId, wish.id) : null;
+  if (cover) {
+    await store.putCover(ownerId, record.id, cover.bytes, cover.contentType);
+    record.hasCover = true;
+  }
+  await store.put("records", ownerId, record);
+
+  try {
+    await store.remove("wishlist", ownerId, wish.id);
+    await store.removeCover(ownerId, wish.id);
+  } catch {
+    return json(201, { record, warning: "Moved to your collection, but it couldn't be taken off your wish list. Remove it by hand." });
+  }
+  return json(201, { record, removed: wish.id });
+});
+
 // A cover arrives as a photo from the browser (coverData) or the address of a
 // cover found online (coverUrl), which is fetched and stored here so the
 // collection never depends on another site staying up.
@@ -199,6 +233,7 @@ const lookupHandler = guarded(async (request, ownerId, { store, lookupAlbum, sea
 module.exports = {
   recordsHandler: collectionHandler("records"),
   wishlistHandler: collectionHandler("wishlist"),
+  wishlistGotHandler,
   coverHandler,
   identifyHandler,
   notesHandler,
