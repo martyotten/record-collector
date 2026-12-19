@@ -123,6 +123,13 @@ test("a wish list item stores a cover from an online address or an upload", asyn
   assert.equal(up.jsonBody.hasCover, true);
 });
 
+test("a wish list cover that can't be downloaded gives a wish list warning", async () => {
+  const d = deps({ fetchCoverImage: async () => null });
+  const res = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B", coverUrl: "https://coverartarchive.org/x" } }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal(res.jsonBody.warning, "Added to your wish list, but that cover couldn't be downloaded.");
+});
+
 test("removing a wish list item deletes its cover", async () => {
   const d = deps();
   const item = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B", coverData: JPEG } }), null, d);
@@ -210,6 +217,24 @@ test("got it keeps the record when the wish list item can't be removed", async (
   assert.match(res.jsonBody.warning, /wish list/);
   assert.equal(res.jsonBody.removed, undefined);
   assert.equal((await api.recordsHandler(req(), null, d)).jsonBody.items.length, 1);
+});
+
+test("got it still reports the item removed when only its cover can't be deleted", async () => {
+  const d = deps();
+  const wish = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B", coverData: JPEG } }), null, d);
+  d.store = { ...d.store, removeCover: async () => { throw new Error("blob down"); } };
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: wish.jsonBody.id }, body: {} }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal(res.jsonBody.removed, wish.jsonBody.id);
+  assert.equal(res.jsonBody.warning, undefined);
+});
+
+test("got it refuses a stored item that isn't a valid record and saves nothing", async () => {
+  const d = deps();
+  await d.store.put("wishlist", "me@example.com", { id: "bad", artist: "A", album: "" });
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: "bad" }, body: {} }), null, d);
+  assert.equal(res.status, 422);
+  assert.equal((await api.recordsHandler(req(), null, d)).jsonBody.items.length, 0);
 });
 
 test("covers are stored from an upload or an online address and served back", async () => {

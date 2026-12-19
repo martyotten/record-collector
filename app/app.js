@@ -240,7 +240,7 @@
         state.records.push(item);
         renderAll();
         setStatus(status, warning || `Saved “${item.album}” to your collection.`, !!warning);
-        onDone && onDone("saved", item);
+        onDone && onDone("saved", item, warning);
       } catch (err) {
         if (err.status === 409 && !allowDuplicate) {
           if (confirm(`${err.message} Add another copy?`)) return saveRecord(true);
@@ -256,7 +256,7 @@
         state.wishlist.push(item);
         renderAll();
         setStatus(status, warning || `Added “${item.album}” to your wish list.`, !!warning);
-        onDone && onDone("wished", item);
+        onDone && onDone("wished", item, warning);
       } catch (err) {
         if (err.status === 409 && !allowDuplicate) {
           if (confirm(`${err.message} Add it anyway?`)) return saveWish(true);
@@ -569,10 +569,11 @@
       primary: "wish",
       covers: look.covers || [],
       duplicates: look.owned || [],
-      onDone: (what, item) => {
+      onDone: (what, item, warning) => {
         form.reset();
         review.replaceChildren();
-        setStatus(statusEl, what === "wished" ? `Added “${item.album}” to your wish list.` : `Saved “${item.album}” to your collection.`);
+        const done = what === "wished" ? `Added “${item.album}” to your wish list.` : `Saved “${item.album}” to your collection.`;
+        setStatus(statusEl, warning || done, !!warning);
         form.elements.artist.focus();
       },
     });
