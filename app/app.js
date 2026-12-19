@@ -85,7 +85,8 @@
   // Cover choices: `photo` (a data: URL from the camera, offered first),
   // `covers` (found online: [{ source, label, url }]) and, when editing, the
   // record's current cover. The collector picks one, or "No cover".
-  function reviewForm(container, initial, { mode = "new", record = null, photo = null, covers = [], duplicates = [], onDone } = {}) {
+  // `primary: "wish"` makes "Add to wish list" the main button (Wish List tab).
+  function reviewForm(container, initial, { mode = "new", record = null, photo = null, covers = [], duplicates = [], primary = "record", onDone } = {}) {
     container.replaceChildren($("#review-template").content.cloneNode(true));
     const form = $("form", container);
     const status = $(".form-status", form);
@@ -239,7 +240,7 @@
         state.records.push(item);
         renderAll();
         setStatus(status, warning || `Saved “${item.album}” to your collection.`, !!warning);
-        onDone && onDone("saved", item);
+        onDone && onDone("saved", item, warning);
       } catch (err) {
         if (err.status === 409 && !allowDuplicate) {
           if (confirm(`${err.message} Add another copy?`)) return saveRecord(true);
@@ -250,13 +251,12 @@
     }
 
     async function saveWish(allowDuplicate = false) {
-      const { artist, album, notes } = values();
       try {
-        const item = await api("wishlist", { method: "POST", body: { artist, album, notes, allowDuplicate } });
+        const { warning, ...item } = await api("wishlist", { method: "POST", body: { ...values(), ...coverFields(), allowDuplicate } });
         state.wishlist.push(item);
         renderAll();
-        setStatus(status, `Added “${item.album}” to your wish list.`);
-        onDone && onDone("wished", item);
+        setStatus(status, warning || `Added “${item.album}” to your wish list.`, !!warning);
+        onDone && onDone("wished", item, warning);
       } catch (err) {
         if (err.status === 409 && !allowDuplicate) {
           if (confirm(`${err.message} Add it anyway?`)) return saveWish(true);
@@ -266,7 +266,10 @@
       }
     }
 
-    if (mode === "new") {
+    if (mode === "new" && primary === "wish") {
+      addButton("Add to wish list", "", () => saveWish());
+      addButton("Save to collection", "secondary", () => saveRecord());
+    } else if (mode === "new") {
       addButton("Save to collection", "", () => saveRecord());
       addButton("Add to wish list", "secondary", () => saveWish());
     } else {
@@ -478,12 +481,19 @@
     list.replaceChildren(
       ...items.map((w) => {
         const li = document.createElement("li");
+        const art = w.hasCover
+          ? Object.assign(document.createElement("img"), { className: "thumb", src: coverSrc(w), alt: "", loading: "lazy", width: 56, height: 56 })
+          : Object.assign(document.createElement("span"), { className: "thumb noart", textContent: "♪", ariaHidden: "true" });
         const text = document.createElement("div");
         text.className = "text";
-        text.append(
-          Object.assign(document.createElement("div"), { textContent: `${w.artist} – ${w.album}` }),
-          Object.assign(document.createElement("div"), { className: "sub", textContent: w.notes || "" })
-        );
+        text.append(Object.assign(document.createElement("div"), { className: "album-title", textContent: `${w.artist} – ${w.album}` }));
+        if (w.year || w.genre) {
+          const tags = Object.assign(document.createElement("div"), { className: "album-tags" });
+          if (w.year) tags.append(Object.assign(document.createElement("span"), { className: "year", textContent: w.year }));
+          if (w.genre) tags.append(Object.assign(document.createElement("span"), { className: "tag", textContent: w.genre }));
+          text.append(tags);
+        }
+        if (w.notes) text.append(Object.assign(document.createElement("div"), { className: "sub", textContent: w.notes }));
         const got = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Got it" });
         got.setAttribute("aria-label", `Got ${w.album}: move it to your collection`);
         got.addEventListener("click", () => gotIt(w, got));
@@ -500,7 +510,9 @@
             del.disabled = false;
           }
         });
-        li.append(text, got, del);
+        const buttons = Object.assign(document.createElement("div"), { className: "row-actions" });
+        buttons.append(got, del);
+        li.append(art, text, buttons);
         return li;
       })
     );
@@ -508,52 +520,64 @@
     $("#share").hidden = items.length === 0;
   }
 
-  // Bought it: look it up for the cover and year, then open it in Add.
+  // Bought it: one tap moves the item, details and cover, into the
+  // collection. Asks first if a copy is already owned.
   async function gotIt(w, btn) {
+    const statusEl = $("#wish-status");
+    const index = state.wishlist.findIndex((x) => x.id === w.id);
+    const move = (allowDuplicate) => api(`wishlist/${encodeURIComponent(w.id)}/got`, { method: "POST", body: { allowDuplicate } });
     btn.disabled = true;
-    showTab("manual");
-    const statusEl = $("#manual-status");
-    setStatus(statusEl, "Looking it up on MusicBrainz…");
-    const look = await lookup(w.artist, w.album);
-    const initial = look.found ? { ...look, notes: w.notes } : { artist: w.artist, album: w.album, notes: w.notes };
-    setStatus(statusEl, "Check the details and pick a cover, then save. It will come off your wish list.");
-    reviewForm($("#manual-review"), initial, {
-      covers: look.covers || [],
-      onDone: async (what) => {
-        if (what !== "saved") return;
-        try {
-          await api(`wishlist/${encodeURIComponent(w.id)}`, { method: "DELETE" });
-          state.wishlist = state.wishlist.filter((x) => x.id !== w.id);
-          renderAll();
-        } catch {
-          /* still on the list; can be removed by hand */
+    try {
+      let res;
+      try {
+        res = await move(false);
+      } catch (err) {
+        if (err.status !== 409) throw err;
+        if (!confirm(`${err.message} Add another copy?`)) {
+          btn.disabled = false;
+          return setStatus(statusEl, "Not moved.");
         }
-      },
-    });
-    btn.disabled = false;
+        res = await move(true);
+      }
+      state.records.push(res.record);
+      if (res.removed) state.wishlist = state.wishlist.filter((x) => x.id !== res.removed);
+      renderAll();
+      setStatus(statusEl, res.warning || `Moved “${res.record.album}” to your collection.`, !!res.warning);
+      // The row is gone; keep focus in the list rather than losing it.
+      const next = $$("#wishlist li button:first-of-type")[Math.min(index, state.wishlist.length - 1)];
+      (next || $("#wish-form").elements.artist).focus();
+    } catch (err) {
+      setStatus(statusEl, err.message, true);
+      btn.disabled = false;
+    }
   }
 
+  // Add to the wish list: the same lookup and review form as Add.
   $("#wish-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
-    const body = { artist: form.elements.artist.value, album: form.elements.album.value, notes: form.elements.notes.value };
+    const artist = form.elements.artist.value.trim();
+    const album = form.elements.album.value.trim();
     const statusEl = $("#wish-status");
-    const add = async (allowDuplicate) => {
-      const item = await api("wishlist", { method: "POST", body: { ...body, allowDuplicate } });
-      state.wishlist.push(item);
-      form.reset();
-      renderAll();
-      setStatus(statusEl, `Added “${item.album}”.`);
-    };
-    try {
-      await add(false);
-    } catch (err) {
-      if (err.status === 409) {
-        if (confirm(`${err.message} Add it anyway?`)) return add(true).catch((e2) => setStatus(statusEl, e2.message, true));
-        return setStatus(statusEl, "Not added.");
-      }
-      setStatus(statusEl, err.message, true);
-    }
+    const review = $("#wish-review");
+    const btn = $("button", form);
+    btn.disabled = true;
+    setStatus(statusEl, "Looking it up on MusicBrainz…");
+    const look = await lookup(artist, album);
+    setStatus(statusEl, look.found ? "Found it. Check the details and pick a cover, then add it." : "No match on MusicBrainz. Fill in the details, then add it.");
+    reviewForm(review, look.found ? look : { artist, album }, {
+      primary: "wish",
+      covers: look.covers || [],
+      duplicates: look.owned || [],
+      onDone: (what, item, warning) => {
+        form.reset();
+        review.replaceChildren();
+        const done = what === "wished" ? `Added “${item.album}” to your wish list.` : `Saved “${item.album}” to your collection.`;
+        setStatus(statusEl, warning || done, !!warning);
+        form.elements.artist.focus();
+      },
+    });
+    btn.disabled = false;
   });
 
   function wishText() {

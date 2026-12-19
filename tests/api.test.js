@@ -96,6 +96,147 @@ test("wish list warns when you already own it", async () => {
   assert.equal(forced.status, 201);
 });
 
+test("a wish list item keeps year, genre and notes", async () => {
+  const d = deps();
+  const res = await api.wishlistHandler(req({ method: "POST", body: { artist: "Nina Simone", album: "Pastel Blues", year: "1965", genre: "Jazz", notes: "Philips" } }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal(res.jsonBody.year, "1965");
+  assert.equal(res.jsonBody.genre, "Jazz");
+  assert.equal(res.jsonBody.notes, "Philips");
+});
+
+test("a wish list item rejects a two-digit year", async () => {
+  const d = deps();
+  const res = await api.wishlistHandler(req({ method: "POST", body: { artist: "Nina Simone", album: "Pastel Blues", year: "71" } }), null, d);
+  assert.equal(res.status, 400);
+  assert.equal(res.jsonBody.error, "year must be four digits, like 1971.");
+});
+
+test("a wish list item stores a cover from an online address or an upload", async () => {
+  const d = deps();
+  const fromUrl = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "Url", coverUrl: "https://coverartarchive.org/release-group/x/front-500" } }), null, d);
+  assert.equal(fromUrl.jsonBody.hasCover, true);
+  const served = await api.coverHandler(req({ params: { id: fromUrl.jsonBody.id } }), null, d);
+  assert.equal(served.status, 200);
+
+  const up = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "Up", coverData: JPEG } }), null, d);
+  assert.equal(up.jsonBody.hasCover, true);
+});
+
+test("a wish list cover that can't be downloaded gives a wish list warning", async () => {
+  const d = deps({ fetchCoverImage: async () => null });
+  const res = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B", coverUrl: "https://coverartarchive.org/x" } }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal(res.jsonBody.warning, "Added to your wish list, but that cover couldn't be downloaded.");
+});
+
+test("removing a wish list item deletes its cover", async () => {
+  const d = deps();
+  const item = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B", coverData: JPEG } }), null, d);
+  const id = item.jsonBody.id;
+  assert.equal((await api.wishlistHandler(req({ method: "DELETE", params: { id } }), null, d)).status, 200);
+  assert.equal((await api.coverHandler(req({ params: { id } }), null, d)).status, 404);
+});
+
+test("got it moves a wish list item and its cover into the collection", async () => {
+  const d = deps();
+  const wish = await api.wishlistHandler(req({ method: "POST", body: { artist: "Nina Simone", album: "Pastel Blues", year: "1965", genre: "Jazz", notes: "Philips", coverData: JPEG } }), null, d);
+  const wishId = wish.jsonBody.id;
+
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: wishId }, body: {} }), null, d);
+  assert.equal(res.status, 201);
+  const { record, removed } = res.jsonBody;
+  assert.equal(removed, wishId);
+  assert.notEqual(record.id, wishId);
+  assert.deepEqual(
+    { artist: record.artist, album: record.album, year: record.year, genre: record.genre, notes: record.notes, hasCover: record.hasCover },
+    { artist: "Nina Simone", album: "Pastel Blues", year: "1965", genre: "Jazz", notes: "Philips", hasCover: true }
+  );
+
+  const records = await api.recordsHandler(req(), null, d);
+  assert.equal(records.jsonBody.items.length, 1);
+  assert.equal((await api.coverHandler(req({ params: { id: record.id } }), null, d)).status, 200);
+  assert.equal((await api.wishlistHandler(req(), null, d)).jsonBody.items.length, 0);
+  assert.equal((await api.coverHandler(req({ params: { id: wishId } }), null, d)).status, 404);
+});
+
+test("got it on an older item without a cover moves what it has", async () => {
+  const d = deps();
+  const wish = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B", notes: "n" } }), null, d);
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: wish.jsonBody.id }, body: {} }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal(res.jsonBody.record.notes, "n");
+  assert.notEqual(res.jsonBody.record.hasCover, true);
+});
+
+test("got it on an owned record asks first and changes nothing", async () => {
+  const d = deps();
+  const wish = await api.wishlistHandler(req({ method: "POST", body: { artist: "Prince", album: "Purple Rain" } }), null, d);
+  await api.recordsHandler(req({ method: "POST", body: { artist: "Prince", album: "Purple Rain" } }), null, d);
+
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: wish.jsonBody.id }, body: {} }), null, d);
+  assert.equal(res.status, 409);
+  assert.equal(res.jsonBody.error, "You already own this record.");
+  assert.equal((await api.recordsHandler(req(), null, d)).jsonBody.items.length, 1);
+  assert.equal((await api.wishlistHandler(req(), null, d)).jsonBody.items.length, 1);
+});
+
+test("got it with allowDuplicate adds another copy", async () => {
+  const d = deps();
+  const wish = await api.wishlistHandler(req({ method: "POST", body: { artist: "Prince", album: "Purple Rain" } }), null, d);
+  await api.recordsHandler(req({ method: "POST", body: { artist: "Prince", album: "Purple Rain" } }), null, d);
+
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: wish.jsonBody.id }, body: { allowDuplicate: true } }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal((await api.recordsHandler(req(), null, d)).jsonBody.items.length, 2);
+  assert.equal((await api.wishlistHandler(req(), null, d)).jsonBody.items.length, 0);
+});
+
+test("got it on a missing item is a 404 and adds nothing", async () => {
+  const d = deps();
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: "nope" }, body: {} }), null, d);
+  assert.equal(res.status, 404);
+  assert.equal((await api.recordsHandler(req(), null, d)).jsonBody.items.length, 0);
+});
+
+test("got it needs the collector role and only reaches your own list", async () => {
+  const d = deps();
+  const wish = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B" } }), null, d);
+  const id = wish.jsonBody.id;
+  assert.equal((await api.wishlistGotHandler(req({ method: "POST", params: { id }, email: null }), null, d)).status, 401);
+  assert.equal((await api.wishlistGotHandler(req({ method: "POST", params: { id }, body: {}, email: "someone@else.com" }), null, d)).status, 404);
+});
+
+test("got it keeps the record when the wish list item can't be removed", async () => {
+  const d = deps();
+  const wish = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B" } }), null, d);
+  const store = d.store;
+  d.store = { ...store, remove: async (kind, ...rest) => { if (kind === "wishlist") throw new Error("table down"); return store.remove(kind, ...rest); } };
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: wish.jsonBody.id }, body: {} }), null, d);
+  assert.equal(res.status, 201);
+  assert.match(res.jsonBody.warning, /wish list/);
+  assert.equal(res.jsonBody.removed, undefined);
+  assert.equal((await api.recordsHandler(req(), null, d)).jsonBody.items.length, 1);
+});
+
+test("got it still reports the item removed when only its cover can't be deleted", async () => {
+  const d = deps();
+  const wish = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B", coverData: JPEG } }), null, d);
+  d.store = { ...d.store, removeCover: async () => { throw new Error("blob down"); } };
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: wish.jsonBody.id }, body: {} }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal(res.jsonBody.removed, wish.jsonBody.id);
+  assert.equal(res.jsonBody.warning, undefined);
+});
+
+test("got it refuses a stored item that isn't a valid record and saves nothing", async () => {
+  const d = deps();
+  await d.store.put("wishlist", "me@example.com", { id: "bad", artist: "A", album: "" });
+  const res = await api.wishlistGotHandler(req({ method: "POST", params: { id: "bad" }, body: {} }), null, d);
+  assert.equal(res.status, 422);
+  assert.equal((await api.recordsHandler(req(), null, d)).jsonBody.items.length, 0);
+});
+
 test("covers are stored from an upload or an online address and served back", async () => {
   const d = deps();
   const up = await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "Up", coverData: JPEG } }), null, d);

@@ -39,6 +39,7 @@ const route = (name, path, methods, handler) =>
 
 route("records", "records/{id?}", ["GET", "POST", "PATCH", "DELETE"], api.recordsHandler);
 route("wishlist", "wishlist/{id?}", ["GET", "POST", "PATCH", "DELETE"], api.wishlistHandler);
+route("wishlist-got", "wishlist/{id}/got", ["POST"], api.wishlistGotHandler);
 route("covers", "covers/{id}", ["GET"], api.coverHandler);
 route("identify", "identify", ["POST"], api.identifyHandler);
 route("notes", "notes", ["POST"], api.notesHandler);

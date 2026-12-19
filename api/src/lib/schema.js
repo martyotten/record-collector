@@ -4,10 +4,10 @@
 
 const LIMITS = { artist: 200, album: 200, year: 4, genre: 100, notes: 4000 };
 
-const KINDS = {
-  records: { required: ["artist", "album"], fields: ["artist", "album", "year", "genre", "notes"] },
-  wishlist: { required: ["artist", "album"], fields: ["artist", "album", "notes"] },
-};
+// A wish list item holds the same details as a record, so "Got it" can move
+// it into the collection as it is.
+const RECORD = { required: ["artist", "album"], fields: ["artist", "album", "year", "genre", "notes"] };
+const KINDS = { records: RECORD, wishlist: RECORD };
 
 // Returns { value } with only known, trimmed fields, or { error }.
 // partial: true for PATCH, where missing fields are left as they are.
