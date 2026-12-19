@@ -58,3 +58,14 @@ test("nothing in the page mentions an API key", () => {
 test("the API runtime is a supported Node version", () => {
   assert.equal(config.platform.apiRuntime, "node:22");
 });
+
+test("the wish list adds through a lookup and moves items with one call", () => {
+  const html = read("app/index.html");
+  const form = /<form id="wish-form"[\s\S]*?<\/form>/.exec(html)[0];
+  assert.match(form, /Look up album/);
+  assert.doesNotMatch(form, /name="notes"/);
+  assert.match(html, /id="wish-review"/);
+  const js = read("app/app.js");
+  assert.match(js, /wishlist\/\$\{encodeURIComponent\(w\.id\)\}\/got/);
+  assert.match(js, /primary: "wish"/);
+});

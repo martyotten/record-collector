@@ -147,8 +147,9 @@ button:disabled { opacity: .55; cursor: wait; }
 .tag { display: inline-block; padding: .05rem .55rem; border-radius: 999px; background: #e8ecf5; color: var(--ink); border: 1px solid #cfd6e6; }
 
 .list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .5rem; max-width: 640px; }
-.list li { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem .9rem; display: flex; gap: .75rem; align-items: center; }
-.list .text { flex: 1; }
+.list li { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem .9rem; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.list .text { flex: 1 1 9rem; min-width: 0; display: flex; flex-direction: column; gap: .2rem; overflow-wrap: break-word; }
+.list .row-actions { flex: none; display: flex; gap: .4rem; margin-left: auto; }
 .list .sub { font-size: .85rem; color: var(--ink-soft); }
 .list button { padding: .35rem .7rem; font-size: .85rem; }
 
