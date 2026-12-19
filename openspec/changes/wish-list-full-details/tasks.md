@@ -23,8 +23,8 @@
 
 ## 5. Finish
 
-- [ ] 5.1 Run `npm ci --prefix api && node --test tests/*.test.js` and verify every test passes
-- [ ] 5.2 Run the accessibility check (labels, focus after "Got it" and after adding, status announcements) on the Wish List tab and fix what it finds
+- [x] 5.1 Run `npm ci --prefix api && node --test tests/*.test.js` and verify every test passes
+- [x] 5.2 Run the accessibility check (labels, focus after "Got it" and after adding, status announcements) on the Wish List tab and fix what it finds
 
 ## Workflow follow-up
 
