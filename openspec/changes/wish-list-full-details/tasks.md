@@ -2,8 +2,8 @@
 
 ## 1. Wish list items hold full details and a cover (API)
 
-- [ ] 1.1 Write failing tests in `tests/api.test.js`: a wish list POST keeps year, genre and notes and rejects year "71" with 400; a POST with `coverUrl` or `coverData` stores a cover (`hasCover: true`, served by `/api/covers/{id}`); DELETE removes the cover. Verify they fail with `node --test tests/api.test.js`
-- [ ] 1.2 Make `KINDS.wishlist.fields` the same as records in `api/src/lib/schema.js`, and remove the records-only guards on cover handling in `collectionHandler` (POST, PATCH, DELETE). Verify 1.1 passes and the existing record and wish list tests still pass
+- [x] 1.1 Write failing tests in `tests/api.test.js`: a wish list POST keeps year, genre and notes and rejects year "71" with 400; a POST with `coverUrl` or `coverData` stores a cover (`hasCover: true`, served by `/api/covers/{id}`); DELETE removes the cover. Verify they fail with `node --test tests/api.test.js`
+- [x] 1.2 Make `KINDS.wishlist.fields` the same as records in `api/src/lib/schema.js`, and remove the records-only guards on cover handling in `collectionHandler` (POST, PATCH, DELETE). Verify 1.1 passes and the existing record and wish list tests still pass
 
 ## 2. "Got it" moves an item into the collection (API)
 

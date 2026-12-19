@@ -91,14 +91,12 @@ function collectionHandler(kind) {
       const now = new Date().toISOString();
       const item = { id: newId(), ...value, createdAt: now, updatedAt: now };
       let warning;
-      if (kind === "records") {
-        const cover = await coverFrom(body, fetchCoverImage);
-        if (cover) {
-          await store.putCover(ownerId, item.id, cover, "image/jpeg");
-          item.hasCover = true;
-        } else if (body.coverUrl) {
-          warning = COVER_WARNING;
-        }
+      const cover = await coverFrom(body, fetchCoverImage);
+      if (cover) {
+        await store.putCover(ownerId, item.id, cover, "image/jpeg");
+        item.hasCover = true;
+      } else if (body.coverUrl) {
+        warning = COVER_WARNING;
       }
       await store.put(kind, ownerId, item);
       return json(201, warning ? { ...item, warning } : item);
@@ -112,18 +110,16 @@ function collectionHandler(kind) {
       if (error) return fail(400, error);
       const item = { ...existing, ...value, updatedAt: new Date().toISOString() };
       let warning;
-      if (kind === "records") {
-        if (body.removeCover === true) {
-          await store.removeCover(ownerId, id);
-          item.hasCover = false;
-        }
-        const cover = await coverFrom(body, fetchCoverImage);
-        if (cover) {
-          await store.putCover(ownerId, id, cover, "image/jpeg");
-          item.hasCover = true;
-        } else if (body.coverUrl) {
-          warning = COVER_WARNING;
-        }
+      if (body.removeCover === true) {
+        await store.removeCover(ownerId, id);
+        item.hasCover = false;
+      }
+      const cover = await coverFrom(body, fetchCoverImage);
+      if (cover) {
+        await store.putCover(ownerId, id, cover, "image/jpeg");
+        item.hasCover = true;
+      } else if (body.coverUrl) {
+        warning = COVER_WARNING;
       }
       await store.put(kind, ownerId, item);
       return json(200, warning ? { ...item, warning } : item);
@@ -131,7 +127,7 @@ function collectionHandler(kind) {
 
     if (method === "DELETE" && id) {
       const removed = await store.remove(kind, ownerId, id);
-      if (kind === "records") await store.removeCover(ownerId, id);
+      await store.removeCover(ownerId, id);
       return removed ? json(200, { deleted: id }) : fail(404, "Not found.");
     }
 

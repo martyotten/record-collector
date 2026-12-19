@@ -96,6 +96,41 @@ test("wish list warns when you already own it", async () => {
   assert.equal(forced.status, 201);
 });
 
+test("a wish list item keeps year, genre and notes", async () => {
+  const d = deps();
+  const res = await api.wishlistHandler(req({ method: "POST", body: { artist: "Nina Simone", album: "Pastel Blues", year: "1965", genre: "Jazz", notes: "Philips" } }), null, d);
+  assert.equal(res.status, 201);
+  assert.equal(res.jsonBody.year, "1965");
+  assert.equal(res.jsonBody.genre, "Jazz");
+  assert.equal(res.jsonBody.notes, "Philips");
+});
+
+test("a wish list item rejects a two-digit year", async () => {
+  const d = deps();
+  const res = await api.wishlistHandler(req({ method: "POST", body: { artist: "Nina Simone", album: "Pastel Blues", year: "71" } }), null, d);
+  assert.equal(res.status, 400);
+  assert.equal(res.jsonBody.error, "year must be four digits, like 1971.");
+});
+
+test("a wish list item stores a cover from an online address or an upload", async () => {
+  const d = deps();
+  const fromUrl = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "Url", coverUrl: "https://coverartarchive.org/release-group/x/front-500" } }), null, d);
+  assert.equal(fromUrl.jsonBody.hasCover, true);
+  const served = await api.coverHandler(req({ params: { id: fromUrl.jsonBody.id } }), null, d);
+  assert.equal(served.status, 200);
+
+  const up = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "Up", coverData: JPEG } }), null, d);
+  assert.equal(up.jsonBody.hasCover, true);
+});
+
+test("removing a wish list item deletes its cover", async () => {
+  const d = deps();
+  const item = await api.wishlistHandler(req({ method: "POST", body: { artist: "A", album: "B", coverData: JPEG } }), null, d);
+  const id = item.jsonBody.id;
+  assert.equal((await api.wishlistHandler(req({ method: "DELETE", params: { id } }), null, d)).status, 200);
+  assert.equal((await api.coverHandler(req({ params: { id } }), null, d)).status, 404);
+});
+
 test("covers are stored from an upload or an online address and served back", async () => {
   const d = deps();
   const up = await api.recordsHandler(req({ method: "POST", body: { artist: "A", album: "Up", coverData: JPEG } }), null, d);
