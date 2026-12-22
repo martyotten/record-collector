@@ -13,4 +13,11 @@ if [ "$answer" != "$RESOURCE_GROUP" ]; then
   exit 1
 fi
 az group delete --name "$RESOURCE_GROUP" --yes
+
+# The MCP server's sign-in registrations live in your Microsoft directory, not
+# in the resource group.
+for name in "$MCP_CLAUDE_NAME" "$MCP_CONNECTOR_NAME"; do
+  id=$(registration_id "$name")
+  if [ -n "$id" ]; then az ad app delete --id "$id"; fi
+done
 echo "Deleted."
