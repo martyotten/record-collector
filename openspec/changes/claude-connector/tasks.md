@@ -12,9 +12,9 @@ Stage 1 is groups 1 to 3 and is one pull request. Group 4 is the gate. Stage 2 i
 
 - [ ] 2.1 Write `infra/mcp.bicep` (Flex Consumption app and plan, managed identity, its own storage account, Application Insights with a daily limit, table-scoped reader roles). Verify `az bicep build` passes and a test confirms the only roles on the collection's storage are Storage Table Data Reader on the two tables
 - [ ] 2.2 Write `infra/mcp-auth.bicep` (401 when signed out, one allowed person, one allowed client, published scope). Verify `az bicep build` passes and a test finds all four settings
-- [ ] 2.3 Write failing tests in `tests/scripts.test.js` for `07-mcp-deploy.sh`, then the script. Verify `--preview` changes nothing and a missing resource group stops it
+- [ ] 2.3 Write failing tests in `tests/scripts.test.js` for `07-mcp-deploy.sh`, then the script. Verify `--preview` changes nothing, a missing resource group stops it, and running `--apply` again after `08` keeps the owner and scope settings
 - [ ] 2.4 Write failing tests for `08-mcp-signin.sh`, then the script: preview, both registrations, secret to Key Vault, owner confirmation, `--rotate`. Verify a refused server address stops it with the `AADSTS`/Graph message and advice, re-running makes no duplicates, and the secret is never in a command's arguments or in the output
-- [ ] 2.5 Write failing tests for `09-mcp-publish.sh`, then the script. Verify it publishes nothing when sign-in is off, or when the allowed person or client is missing
+- [ ] 2.5 Write failing tests for `09-mcp-publish.sh`, then the script. Verify it publishes nothing when sign-in is off, or when the allowed person, allowed client, owner setting or published scope is missing
 - [ ] 2.6 Extend `99-teardown.sh` to remove both registrations and verify with a test using the fake `az`
 
 ## 3. Stage 1: documentation

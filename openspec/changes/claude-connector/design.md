@@ -56,6 +56,8 @@ What Claude and Microsoft require, checked 2026-12-22:
 
    `what-if` can't preview Entra changes, so `08 --preview` lists them itself. All three follow the fail-fast style of the existing scripts.
 
+   A Bicep deploy replaces an app's whole set of settings. So `infra/mcp.bicep` declares every setting, including the two that `08` fills in (`COLLECTION_OWNER` and the published scope), and `07` reads their current values and passes them through. `09` also refuses to publish if either is missing.
+
 6. **A managed identity with narrow roles.** The app gets *Storage Table Data Reader* on the `records` and `wishlist` tables only. It has no role on covers or Key Vault. Its own runtime files go in a separate storage account, so the write access Functions needs there never touches the collection.
 
 7. **The owner's partition key is a setting.** `08` reads the site's collector list, asks the owner to confirm their entry, and saves it lowercased as `COLLECTION_OWNER`. The tools always use that value and accept no owner input. *Alternative:* using the token's email, which could silently show an empty collection if it is written differently.
