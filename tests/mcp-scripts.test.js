@@ -16,14 +16,15 @@ const URL = `https://${HOST}/runtime/webhooks/mcp`;
 const SECRET = "s3cret-value";
 
 // cases: [glob matched against the arguments, bash to run], first match wins.
-function run(script, args, cases, { input = "", bins = {} } = {}) {
+function run(script, args, cases, { input = "", bins = {}, env: extra = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fakebin-"));
   const log = path.join(dir, "calls.log");
   const body = cases.map(([glob, bash]) => `  ${glob}) ${bash} ;;`).join("\n");
   const fake = (name, code) => fs.writeFileSync(path.join(dir, name), `#!/usr/bin/env bash\necho "${name} $*" >> "${log}"\n${code}\n`, { mode: 0o755 });
   fake("az", `case "$*" in\n${body}\n  *) : ;;\nesac`);
   for (const [name, code] of Object.entries(bins)) fake(name, code);
-  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_DIR: dir };
+  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_DIR: dir, ...extra };
+  if (extra.PATH) env.PATH = `${dir}:${extra.PATH}`;
   delete env.NODE_TEST_CONTEXT; // so a test run inside a script reports normally
   const r = spawnSync("bash", [path.join(root, "scripts/azure", script), ...args], { env, encoding: "utf8", input });
   const file = (name) => (fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), "utf8") : "");
@@ -210,7 +211,7 @@ test("08 --rotate stops when nothing is registered yet", () => {
 const GOOD = { platform: { enabled: true }, globalValidation: { requireAuthentication: true, unauthenticatedClientAction: "Return401" }, identityProviders: { azureActiveDirectory: { enabled: true, validation: { defaultAuthorizationPolicy: { allowedApplications: ["claude-id"], allowedPrincipals: { identities: ["owner-oid"] } } } } } };
 const bins09 = { npm: ":", curl: "echo 401" };
 
-function publish(auth, { owner = "me@example.com", scope = `${URL}/Collection.Read`, bins = bins09, zip = 'while [ "$1" != "--src" ]; do shift; done; cp "$2" "$FAKE_DIR/package.zip"' } = {}) {
+function publish(auth, { owner = "me@example.com", scope = `${URL}/Collection.Read`, bins = bins09, zip = 'while [ "$1" != "--src" ]; do shift; done; cp "$2" "$FAKE_DIR/package.zip"', env = {} } = {}) {
   return run("09-mcp-publish.sh", [], [
     ['"functionapp list "*defaultHostName*', `echo ${HOST}`],
     ['"functionapp list "*', "echo func-records-mcp-abc"],
@@ -219,7 +220,7 @@ function publish(auth, { owner = "me@example.com", scope = `${URL}/Collection.Re
     ['*"appsettings list"*WEBSITE_AUTH_PRM*', `echo "${scope}"`],
     ['"rest "*authsettingsV2*', `echo '${JSON.stringify({ properties: auth })}'`],
     ['*config-zip*', zip],
-  ], { bins });
+  ], { bins, env });
 }
 const change = (fn) => { const a = structuredClone(GOOD); fn(a); return a; };
 
@@ -261,6 +262,29 @@ test("09 publishes the server, without local settings, once sign-in is right", (
   assert.match(files, /src\/functions\/tools\.js/);
   assert.doesNotMatch(files, /local\.settings/);
   assert.ok(r.out.includes(URL));
+});
+
+// A Mac's temp folder is reached through a symlink, and npm 11 refuses to
+// install into a --prefix like that ("Missing: app@ from lock file").
+test("09 packages the server when the temp folder is behind a symlink, as on a Mac", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "symlinked-"));
+  fs.mkdirSync(path.join(dir, "real"));
+  fs.symlinkSync(path.join(dir, "real"), path.join(dir, "link"));
+  const npm = `while [ $# -gt 0 ]; do
+  if [ "$1" = "--prefix" ] && [ "$(cd "$2" && pwd -L)" != "$(cd "$2" && pwd -P)" ]; then echo "npm error Missing: app@ from lock file" >&2; exit 1; fi
+  shift
+done`;
+  const r = publish(GOOD, { bins: { ...bins09, npm }, env: { TMPDIR: path.join(dir, "link") } });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.calls, /config-zip/);
+});
+
+test("09 asks for Node, not for sign-in to be redone, when Node isn't installed", () => {
+  const r = publish(GOOD, { env: { PATH: "/usr/bin:/bin" } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.out, /needs Node/);
+  assert.doesNotMatch(r.out, /08-mcp-signin/);
+  assert.doesNotMatch(r.calls, WRITES);
 });
 
 test("09 raises the alarm if the published server answers without sign-in", () => {

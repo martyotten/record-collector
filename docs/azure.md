@@ -98,6 +98,8 @@ and refuses it everything else of the collection's.
 
 ### Set it up
 
+The last step also needs [Node.js](https://nodejs.org/en/download) 22 or newer.
+
 ```bash
 scripts/azure/07-mcp-deploy.sh --preview   # what would be created
 scripts/azure/07-mcp-deploy.sh --apply     # the Function App, with no code yet
