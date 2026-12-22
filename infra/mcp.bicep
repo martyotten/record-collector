@@ -37,21 +37,6 @@ resource collectionStorage 'Microsoft.Storage/storageAccounts@2023-05-01' existi
   name: 'strecords${suffix}'
 }
 
-resource collectionTables 'Microsoft.Storage/storageAccounts/tableServices@2023-05-01' existing = {
-  parent: collectionStorage
-  name: 'default'
-}
-
-resource recordsTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' existing = {
-  parent: collectionTables
-  name: 'records'
-}
-
-resource wishlistTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' existing = {
-  parent: collectionTables
-  name: 'wishlist'
-}
-
 // ---------- The app's own storage ----------
 // Holds the published code and the Functions runtime's housekeeping. No keys:
 // only the app's identity and you can use it.
@@ -178,42 +163,17 @@ resource appSettings 'Microsoft.Web/sites/config@2024-04-01' = {
     WEBSITE_AUTH_PRM_DEFAULT_WITH_SCOPES: signInScope
   }
   dependsOn: [
-    runtimeAccess
+    roles
   ]
 }
 
 // ---------- What the app's identity may do ----------
-var tableDataReader = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '76199698-9eea-4c19-bc75-cec21354c6b6')
-var blobDataOwner = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b7e6dc6d-f1e8-4753-8033-0f4f37a45b1c')
-
-resource readRecords 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: recordsTable
-  name: guid(recordsTable.id, app.id, tableDataReader)
-  properties: {
-    roleDefinitionId: tableDataReader
+module roles 'mcp-roles.bicep' = {
+  name: 'record-collector-mcp-roles'
+  params: {
     principalId: app.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-resource readWishlist 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: wishlistTable
-  name: guid(wishlistTable.id, app.id, tableDataReader)
-  properties: {
-    roleDefinitionId: tableDataReader
-    principalId: app.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-// Write access, but only to the app's own storage account.
-resource runtimeAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: runtimeStorage
-  name: guid(runtimeStorage.id, app.id, blobDataOwner)
-  properties: {
-    roleDefinitionId: blobDataOwner
-    principalId: app.identity.principalId
-    principalType: 'ServicePrincipal'
+    collectionStorageName: collectionStorage.name
+    runtimeStorageName: runtimeStorage.name
   }
 }
 

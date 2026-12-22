@@ -12,12 +12,15 @@ if [ "$answer" != "$RESOURCE_GROUP" ]; then
   echo "Not confirmed; nothing deleted."
   exit 1
 fi
-az group delete --name "$RESOURCE_GROUP" --yes
 
 # The MCP server's sign-in registrations live in your Microsoft directory, not
-# in the resource group.
-for name in "$MCP_CLAUDE_NAME" "$MCP_CONNECTOR_NAME"; do
-  id=$(registration_id "$name")
-  if [ -n "$id" ]; then az ad app delete --id "$id"; fi
-done
+# in the resource group. Find them before deleting anything.
+claude_id=$(registration_id "$MCP_CLAUDE_NAME")
+connector_id=$(registration_id "$MCP_CONNECTOR_NAME")
+
+exists=$(az group exists --name "$RESOURCE_GROUP") || die "Couldn't check whether $RESOURCE_GROUP exists. Nothing deleted."
+if [ "$exists" = "true" ]; then
+  az group delete --name "$RESOURCE_GROUP" --yes
+fi
+for id in $claude_id $connector_id; do az ad app delete --id "$id"; done
 echo "Deleted."

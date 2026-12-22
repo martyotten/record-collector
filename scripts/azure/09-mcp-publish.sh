@@ -36,7 +36,13 @@ npm ci --prefix "$work/app" --omit=dev --no-audit --no-fund
 (cd "$work/app" && zip -qr "$work/mcp.zip" .)
 
 step "Publishing to $app"
-az functionapp deployment source config-zip --name "$app" --resource-group "$RESOURCE_GROUP" --src "$work/mcp.zip" -o none
+echo "This takes a few minutes."
+# After publishing, the CLI checks the app's health without signing in, and
+# sign-in turns it away. That one complaint is expected; anything else isn't.
+if ! az functionapp deployment source config-zip --name "$app" --resource-group "$RESOURCE_GROUP" --src "$work/mcp.zip" -o none 2>&1 | tee "$work/publish.log"; then
+  grep -q "Deployment was successful" "$work/publish.log" || die "Publishing failed (see above)."
+  echo "Published. The \"unhealthy\" message only means sign-in turned the CLI's own check away."
+fi
 
 step "Checking that $app refuses callers who aren't signed in"
 status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST "$server_url" \
@@ -44,7 +50,9 @@ status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST "$server_u
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}') || status="no answer"
 case "$status" in
   401) echo "It answered 401, as it should." ;;
-  2*) die "It answered $status WITHOUT sign-in. Take it offline now:
+  403) die "Published, but got 403, which usually means the app is stopped. Start it with: az functionapp start --name $app --resource-group $RESOURCE_GROUP" ;;
+  # Any other answer from the server itself means the call got past sign-in.
+  2*|4*) die "It answered $status WITHOUT sign-in. Take it offline now:
   az functionapp stop --name $app --resource-group $RESOURCE_GROUP" ;;
   *) die "Published, but expected a 401 and got: $status. Wait a minute and run this again." ;;
 esac

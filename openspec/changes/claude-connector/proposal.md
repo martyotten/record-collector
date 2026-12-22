@@ -34,7 +34,7 @@ None. The site's pages, `/api` routes and sign-in are unchanged.
 
 - New `mcp/` folder: the Function App's code, with its own `package.json`.
 - Reuses the album matching in `api/src/lib/match.js`, and the search code from the planned "Ask my collection" change. **Stage 2 depends on that search code being merged.** Stage 1 does not.
-- New `infra/mcp.bicep` and `infra/mcp-auth.bicep`, scripts `07` to `09` in `scripts/azure/`, and updates to `config.sh` and `99-teardown.sh`.
+- New `infra/mcp.bicep`, `infra/mcp-roles.bicep` and `infra/mcp-auth.bicep`, scripts `07` to `09` in `scripts/azure/`, and updates to `config.sh` and `99-teardown.sh`.
 - New Azure resources: a Flex Consumption Function App and plan, a small storage account for the app's own files, Application Insights with a daily limit, and two Entra app registrations.
 - New dependencies, in `mcp/` only: `@azure/functions`, `@azure/data-tables`, `@azure/identity`.
 - Tests run in the existing GitHub Actions workflow.

@@ -50,7 +50,7 @@ What Claude and Microsoft require, checked 2026-12-22:
 
    | Script | Does |
    | --- | --- |
-   | `07-mcp-deploy.sh --preview/--apply` | `infra/mcp.bicep`: app, plan, its storage, logs, roles |
+   | `07-mcp-deploy.sh --preview/--apply` | `infra/mcp.bicep`: app, plan, its storage, logs, and roles (`infra/mcp-roles.bicep`) |
    | `08-mcp-signin.sh --preview/--apply` | Entra registrations, secret, `infra/mcp-auth.bicep`. `--rotate` replaces the secret |
    | `09-mcp-publish.sh` | Tests, packages and publishes the code |
 

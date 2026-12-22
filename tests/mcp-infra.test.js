@@ -16,7 +16,8 @@ const ROLES = {
 };
 
 test("the server's identity can only read the two collection tables", () => {
-  const bicep = read("mcp.bicep");
+  assert.doesNotMatch(read("mcp.bicep"), /roleAssignments@/);
+  const bicep = read("mcp-roles.bicep");
   const assignments = [...bicep.matchAll(/roleAssignments@[^{]*\{([\s\S]*?)\n\}/g)].map(([, body]) => ({
     scope: body.match(/scope: (\w+)/)[1],
     role: body.match(/roleDefinitionId: (\w+)/)[1],
@@ -26,6 +27,13 @@ test("the server's identity can only read the two collection tables", () => {
     assignments.map((a) => `${a.scope}: ${roleNames[a.role]}`).sort(),
     ["recordsTable: Storage Table Data Reader", "runtimeStorage: Storage Blob Data Owner", "wishlistTable: Storage Table Data Reader"],
   );
+});
+
+test("a rebuilt app gets new role assignments, because its identity is new", () => {
+  const bicep = read("mcp-roles.bicep");
+  const names = [...bicep.matchAll(/name: guid\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.equal(names.length, 3);
+  for (const n of names) assert.match(n, /principalId/);
 });
 
 test("the server holds no storage key and its logs are capped", () => {

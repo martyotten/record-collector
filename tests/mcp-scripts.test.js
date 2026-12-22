@@ -155,6 +155,7 @@ test("08 stops when the owner isn't one of the site's collectors", () => {
 const registered = [
   ['"ad app list"*connector*', "echo api-id"],
   ['"ad app list"*Claude*', "echo claude-id"],
+  ['"ad app show"*', "echo scope-id"],
   ['"ad sp list"*', "echo sp-id"],
   ['"keyvault secret list"*', "echo 1"],
   ['*"appsettings list"*COLLECTION_OWNER*', "echo me@example.com"],
@@ -165,6 +166,22 @@ test("08 run again makes no duplicates, keeps the secret and doesn't ask again",
   assert.equal(r.status, 0, r.out);
   assert.doesNotMatch(r.calls, /ad app create|ad sp create|credential reset|secret set/);
   assert.match(r.calls, /collectionOwner=me@example\.com/);
+});
+
+test("08 makes a new secret when Claude's registration is new, even if the vault has an old one", () => {
+  const r = run("08-mcp-signin.sh", ["--apply"], with08(['"keyvault secret list"*', "echo 1"]), { input: "me@example.com\n" });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.file("vault"), SECRET);
+});
+
+test("08 picks up where a run that stopped early left off", () => {
+  // The server's registration was made, but not its permission.
+  const r = run("08-mcp-signin.sh", ["--apply"], with08(['"ad app list"*connector*', "echo api-id"]), { input: "me@example.com\n" });
+  assert.equal(r.status, 0, r.out);
+  const patches = r.calls.split("--method PATCH").slice(1);
+  assert.equal(patches.length, 2);
+  assert.match(patches[0], /"preAuthorizedApplications": \[\]/);
+  assert.match(patches[1], /"preAuthorizedApplications": \[\{"appId": "claude-id"/);
 });
 
 test("08 stops if two registrations share a name", () => {
@@ -193,7 +210,7 @@ test("08 --rotate stops when nothing is registered yet", () => {
 const GOOD = { platform: { enabled: true }, globalValidation: { requireAuthentication: true, unauthenticatedClientAction: "Return401" }, identityProviders: { azureActiveDirectory: { enabled: true, validation: { defaultAuthorizationPolicy: { allowedApplications: ["claude-id"], allowedPrincipals: { identities: ["owner-oid"] } } } } } };
 const bins09 = { npm: ":", curl: "echo 401" };
 
-function publish(auth, { owner = "me@example.com", scope = `${URL}/Collection.Read`, bins = bins09 } = {}) {
+function publish(auth, { owner = "me@example.com", scope = `${URL}/Collection.Read`, bins = bins09, zip = 'while [ "$1" != "--src" ]; do shift; done; cp "$2" "$FAKE_DIR/package.zip"' } = {}) {
   return run("09-mcp-publish.sh", [], [
     ['"functionapp list "*defaultHostName*', `echo ${HOST}`],
     ['"functionapp list "*', "echo func-records-mcp-abc"],
@@ -201,7 +218,7 @@ function publish(auth, { owner = "me@example.com", scope = `${URL}/Collection.Re
     ['*"appsettings list"*COLLECTION_OWNER*', `echo "${owner}"`],
     ['*"appsettings list"*WEBSITE_AUTH_PRM*', `echo "${scope}"`],
     ['"rest "*authsettingsV2*', `echo '${JSON.stringify({ properties: auth })}'`],
-    ['*config-zip*', 'while [ "$1" != "--src" ]; do shift; done; cp "$2" "$FAKE_DIR/package.zip"'],
+    ['*config-zip*', zip],
   ], { bins });
 }
 const change = (fn) => { const a = structuredClone(GOOD); fn(a); return a; };
@@ -247,15 +264,37 @@ test("09 publishes the server, without local settings, once sign-in is right", (
 });
 
 test("09 raises the alarm if the published server answers without sign-in", () => {
-  const r = publish(GOOD, { bins: { ...bins09, curl: "echo 200" } });
+  for (const code of [200, 400, 404, 406]) {
+    const r = publish(GOOD, { bins: { ...bins09, curl: `echo ${code}` } });
+    assert.notEqual(r.status, 0);
+    assert.match(r.out, /functionapp stop/, String(code));
+  }
+});
+
+test("09 asks for a retry, not a shutdown, when the server isn't up yet", () => {
+  const r = publish(GOOD, { bins: { ...bins09, curl: "echo 503" } });
   assert.notEqual(r.status, 0);
-  assert.match(r.out, /functionapp stop/);
+  assert.doesNotMatch(r.out, /functionapp stop/);
+});
+
+test("09 carries on when only Azure's own health check is turned away by sign-in", () => {
+  const r = publish(GOOD, { zip: 'echo "ERROR: Deployment was successful but the app appears to be unhealthy." >&2; exit 1' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.calls, /^curl /m);
+});
+
+test("09 stops when publishing really fails", () => {
+  const r = publish(GOOD, { zip: 'echo "ERROR: Zip deployment failed." >&2; exit 1' });
+  assert.notEqual(r.status, 0);
+  assert.doesNotMatch(r.calls, /^curl /m);
 });
 
 // ---------- 99 ----------
 
+const group = ['"group exists"*', "echo true"];
+
 test("99 removes both registrations, which live outside the resource group", () => {
-  const r = run("99-teardown.sh", [], registered, { input: "rg-record-collector\n" });
+  const r = run("99-teardown.sh", [], [group, ...registered], { input: "rg-record-collector\n" });
   assert.equal(r.status, 0, r.out);
   assert.match(r.calls, /ad app delete --id api-id/);
   assert.match(r.calls, /ad app delete --id claude-id/);
@@ -263,7 +302,21 @@ test("99 removes both registrations, which live outside the resource group", () 
 
 test("99 deletes nothing unless confirmed, and copes with no registrations", () => {
   assert.doesNotMatch(run("99-teardown.sh", [], registered, { input: "no\n" }).calls, /delete/);
-  const r = run("99-teardown.sh", [], [], { input: "rg-record-collector\n" });
+  const r = run("99-teardown.sh", [], [group], { input: "rg-record-collector\n" });
   assert.equal(r.status, 0, r.out);
+  assert.match(r.calls, /group delete/);
   assert.doesNotMatch(r.calls, /ad app delete/);
+});
+
+test("99 deletes nothing if the registrations can't be told apart", () => {
+  const r = run("99-teardown.sh", [], [group, ['"ad app list"*', "printf 'a\\nb\\n'"]], { input: "rg-record-collector\n" });
+  assert.notEqual(r.status, 0);
+  assert.doesNotMatch(r.calls, /delete/);
+});
+
+test("99 can finish the job when the resource group is already gone", () => {
+  const r = run("99-teardown.sh", [], [['"group exists"*', "echo false"], ...registered], { input: "rg-record-collector\n" });
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.calls, /group delete/);
+  assert.match(r.calls, /ad app delete --id claude-id/);
 });

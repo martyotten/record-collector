@@ -113,11 +113,9 @@ fi
 
 # ---------- The registration that stands for the server ----------
 step "Setting up \"$MCP_CONNECTOR_NAME\""
-new_connector=""
 if [ -z "$connector_id" ]; then
   connector_id=$(az ad app create --display-name "$MCP_CONNECTOR_NAME" --sign-in-audience AzureADMyOrg \
     --requested-access-token-version 2 --query appId -o tsv) || die "Couldn't create \"$MCP_CONNECTOR_NAME\"."
-  new_connector=yes
   [ -n "$connector_id" ] || die "Microsoft returned no id for \"$MCP_CONNECTOR_NAME\"."
 fi
 az ad app update --id "$connector_id" --identifier-uris "$server_url" || die "Microsoft didn't accept the server's address as an ID (its message is above).
@@ -140,7 +138,9 @@ set_connector_api() {
     }}" || die "Couldn't set the permission on \"$MCP_CONNECTOR_NAME\"."
 }
 # The permission has to exist before Claude can be given it, further down.
-[ -z "$new_connector" ] || set_connector_api ""
+has_scope=$(az ad app show --id "$connector_id" --query "api.oauth2PermissionScopes[?id=='$SCOPE_ID'].id" -o tsv) \
+  || die "Couldn't read \"$MCP_CONNECTOR_NAME\"."
+[ -n "$has_scope" ] || set_connector_api ""
 
 # ensure_principal APP_ID: a registration works in your directory only once it
 # also has a "service principal" there.
@@ -153,11 +153,13 @@ ensure_principal "$connector_id"
 
 # ---------- The registration that stands for Claude ----------
 step "Setting up \"$MCP_CLAUDE_NAME\""
+new_claude=""
 if [ -z "$claude_id" ]; then
   claude_id=$(az ad app create --display-name "$MCP_CLAUDE_NAME" --sign-in-audience AzureADMyOrg \
     --web-redirect-uris "$CLAUDE_CALLBACK" \
     --required-resource-accesses "[{\"resourceAppId\": \"$connector_id\", \"resourceAccess\": [{\"id\": \"$SCOPE_ID\", \"type\": \"Scope\"}]}]" \
     --query appId -o tsv) || die "Couldn't create \"$MCP_CLAUDE_NAME\"."
+  new_claude=yes
   [ -n "$claude_id" ] || die "Microsoft returned no id for \"$MCP_CLAUDE_NAME\"."
 fi
 ensure_principal "$claude_id"
@@ -165,7 +167,8 @@ set_connector_api "{\"appId\": \"$claude_id\", \"delegatedPermissionIds\": [\"$S
 
 has_secret=$(az keyvault secret list --vault-name "$vault" --query "[?name=='$MCP_SECRET_NAME'] | length(@)" -o tsv) \
   || die "Couldn't list the secrets in $vault."
-[ "$has_secret" != "0" ] || save_new_secret "$claude_id"
+# A secret in the vault belongs to an older registration if this one is new.
+if [ -n "$new_claude" ] || [ "$has_secret" = "0" ]; then save_new_secret "$claude_id"; fi
 
 # ---------- Tell the Function App who may call ----------
 step "Turning on sign-in: infra/mcp-auth.bicep"
