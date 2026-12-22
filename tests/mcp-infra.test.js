@@ -12,7 +12,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, "..", "infra", f), "utf
 
 const ROLES = {
   "76199698-9eea-4c19-bc75-cec21354c6b6": "Storage Table Data Reader",
-  "b7e6dc6d-f1e8-4753-8033-0f4f37a45b1c": "Storage Blob Data Owner",
+  "b7e6dc6d-f1e8-4753-8033-0f276bb0955b": "Storage Blob Data Owner",
 };
 
 test("the server's identity can only read the two collection tables", () => {
