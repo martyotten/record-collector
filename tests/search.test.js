@@ -82,3 +82,19 @@ test("albums in another script, or named in symbols, only match themselves", () 
   assert.equal(sameAlbum({ artist: "!!!", album: "As If" }, { artist: "!!!", album: "As If" }), true);
   assert.equal(sameAlbum({ artist: "Beatles, The", album: "Abbey Road" }, { artist: "The Beatles", album: "Abbey Road (Remastered)" }), true);
 });
+
+test("the same album still matches when one copy also gives its name in another script", () => {
+  assert.equal(sameAlbum({ artist: "Miles Davis", album: "Kind of Blue" }, { artist: "Miles Davis", album: "Kind of Blue (カインド・オブ・ブルー)" }), true);
+  assert.equal(sameAlbum({ artist: "Ryuichi Sakamoto", album: "B-2 Unit" }, { artist: "坂本龍一 Ryuichi Sakamoto", album: "B-2 Unit" }), true);
+});
+
+test("initials find that artist, not everyone with those letters", () => {
+  const list = ["R.E.M.", "The Jimi Hendrix Experience", "Marvin Gaye", "N.W.A", "J.J. Cale", "AC/DC", "Mike Oldfield"].map((artist) => ({ artist, album: "x" }));
+  const artists = (artist) => searchRecords(list, { artist }).map((r) => r.artist);
+  assert.deepEqual(artists("R.E.M."), ["R.E.M."]);
+  assert.deepEqual(artists("REM"), ["R.E.M."]);
+  assert.deepEqual(artists("n.w.a."), ["N.W.A"]);
+  assert.deepEqual(artists("JJ Cale"), ["J.J. Cale"]);
+  assert.deepEqual(artists("AC/DC"), ["AC/DC"]);
+  assert.deepEqual(artists("mi"), ["Mike Oldfield"]);
+});

@@ -10,10 +10,11 @@ function normalize(text) {
     .toLowerCase()
     .replace(/&/g, " and ");
   s = s.replace(/\s*[([][^)\]]*(remaster|deluxe|edition|reissue|mono|stereo|anniversary|expanded|version)[^)\]]*[)\]]/g, " ");
-  const written = s.trim();
-  s = s.replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
-  s = s.replace(/^the /, "").replace(/, the$/, "").replace(/ the$/, "");
-  return s || written; // names that are all symbols, like "!!!", stay as written
+  const key = (drop) => s.replace(drop, " ").replace(/\s+/g, " ").trim().replace(/^the /, "").replace(/, the$/, "").replace(/ the$/, "");
+  const latin = key(/[^a-z0-9 ]+/g);
+  if (/[a-z]/.test(latin)) return latin; // also when the name is given in a second script
+  // Names in other scripts, or all symbols like "!!!", which would come out blank.
+  return key(/[^\p{L}\p{M}\p{N} ]+/gu) || s.trim();
 }
 
 function sameAlbum(a, b) {
