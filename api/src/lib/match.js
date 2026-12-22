@@ -10,9 +10,10 @@ function normalize(text) {
     .toLowerCase()
     .replace(/&/g, " and ");
   s = s.replace(/\s*[([][^)\]]*(remaster|deluxe|edition|reissue|mono|stereo|anniversary|expanded|version)[^)\]]*[)\]]/g, " ");
-  s = s.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  const written = s.trim();
+  s = s.replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
   s = s.replace(/^the /, "").replace(/, the$/, "").replace(/ the$/, "");
-  return s;
+  return s || written; // names that are all symbols, like "!!!", stay as written
 }
 
 function sameAlbum(a, b) {

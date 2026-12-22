@@ -7,7 +7,7 @@
   "extensions": {
     "mcp": {
       "serverName": "Record Collector",
-      "serverVersion": "1.0.0",
+      "serverVersion": "1.1.0",
       "instructions": "Looks things up in the owner's vinyl record collection. It cannot change anything.",
       "system": {
         "webhookAuthorizationLevel": "Anonymous"

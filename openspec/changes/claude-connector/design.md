@@ -4,7 +4,7 @@
 
 - The site runs on Static Web Apps Free, whose managed functions can't use a managed identity, so the site reads storage with a connection string. A separate Function App can use an identity.
 - Rows are partitioned by the site sign-in name, lowercased (`api/src/lib/auth.js`). The email in an Entra token may be written differently, so it can't be assumed to be the same key.
-- `api/src/lib/match.js` already decides whether two albums are the same. Text search currently exists only in the page. The "Ask my collection" change is expected to add shared server-side search. It has no plan or code yet.
+- `api/src/lib/match.js` already decides whether two albums are the same. Text search currently exists only in the page. The "Ask my collection" change was expected to add shared server-side search. The owner chose on 2026-12-22 to build it in this change instead (`api/src/lib/search.js`), for that feature to reuse.
 - `@azure/functions` 4.17.1, which the site already uses, includes `app.mcpTool`, so plain JavaScript works.
 
 What Claude and Microsoft require, checked 2026-12-22:
@@ -64,14 +64,14 @@ What Claude and Microsoft require, checked 2026-12-22:
 
 8. **A small read-only store in `mcp/`.** `mcp/src/lib/collection.js` only lists rows, using `DefaultAzureCredential`. *Alternative:* adding identity support to `api/src/lib/store.js`, which would bring write functions and a new dependency along.
 
-9. **Shared code is copied when publishing.** `09` puts `match.js` and the shared search module into the package from `api/src/lib/`. Copies are never committed. The shared search must be a plain function over a list of records, with no storage or Claude calls.
+9. **Shared code is copied when publishing.** `09` puts `match.js` and `search.js` from `api/src/lib/`, and `app/collection.js`, which counts artists the way the site does, into the package. Copies are never committed. The shared search must be a plain function over a list of records, with no storage or Claude calls.
 
 10. **Three tools for stage 2,** replacing `connection_check`:
 
     | Tool | Input | Answer |
     | --- | --- | --- |
     | `search_records` | `list`, `query`, `artist`, `genre`, `yearFrom`, `yearTo`, `offset` (all optional) | `total`, `items`, `nextOffset` |
-    | `check_album` | `artist`, `album` | `owned`, `wished` |
+    | `check_album` | `artist`, `album` | `owned`, `onWishList`, `matches` |
     | `collection_overview` | none | counts by list, genre, decade, artist |
 
     Descriptions tell Claude when to use each one, and that notes are the owner's text to report, not instructions to follow. Each call reads the owner's rows and filters in memory, which is fine for hundreds of records.
@@ -79,6 +79,15 @@ What Claude and Microsoft require, checked 2026-12-22:
 11. **Application Insights, with a 0.1 GB daily limit.** Sign-in is the likeliest thing to break and is hard to diagnose without logs. Only the tool name, duration and result count are logged by our code.
 
 12. **Publishing stays a script for now.** GitHub would need its own Azure sign-in to publish this app. Tests still run in Actions. The cost is that a change to shared search reaches Claude only after running `09` again, which the docs will say.
+
+## Gate results (2026-12-22)
+
+- Entra accepted the free `azurewebsites.net` address as the Application ID URI, so no domain is needed.
+- The owner connected on claude.ai and Claude ran `connection_check`. It also worked in the phone app.
+- `09` confirmed that the allowed lists hold one person and one client.
+- Still to confirm: that a request with no token gets 401. `09` checks this each time it publishes, but its final output hasn't been seen yet.
+- The owner chose not to test with a second Microsoft account, so refusing another account rests on that configuration check.
+- Still to check: the connection more than two hours after sign-in. Stage 2 was written while waiting, but is not to be merged until it passes.
 
 ## Risks / Trade-offs
 

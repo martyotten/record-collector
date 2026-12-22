@@ -30,13 +30,13 @@ Stage 1 is groups 1 to 3 and is one pull request. Group 4 is the gate. Stage 2 i
 
 ## 5. Stage 2: look-ups
 
-- [ ] 5.1 Confirm the shared search on `main` is a plain function over a list of records and covers this spec's filters. Extend it with tests if not, and verify the site's tests still pass
-- [ ] 5.2 Write failing tests for `mcp/src/lib/collection.js`, then the module. Verify it reads only the `COLLECTION_OWNER` rows, exports no write function, and reports a storage failure as an error rather than an empty list
-- [ ] 5.3 Write failing tests for `search_records` from the spec's search, limits and bad-year scenarios, then the tool. Verify they pass
-- [ ] 5.4 Write failing tests for `check_album` from the spec's scenarios, then the tool. Verify they pass
-- [ ] 5.5 Write failing tests for `collection_overview`, then the tool. Verify they pass
-- [ ] 5.6 Remove `connection_check`. Verify a test finds exactly the three read tools and that logs contain no search text or record contents
-- [ ] 5.7 Make `09` package `match.js` and the shared search module. Verify with a test that the unpacked package loads on its own, and add the three tools and the "run `09` again after search changes" note to `docs/azure.md`
+- [x] 5.1 Confirm the shared search on `main` is a plain function over a list of records and covers this spec's filters. Extend it with tests if not, and verify the site's tests still pass
+- [x] 5.2 Write failing tests for `mcp/src/lib/collection.js`, then the module. Verify it reads only the `COLLECTION_OWNER` rows, exports no write function, and reports a storage failure as an error rather than an empty list
+- [x] 5.3 Write failing tests for `search_records` from the spec's search, limits and bad-year scenarios, then the tool. Verify they pass
+- [x] 5.4 Write failing tests for `check_album` from the spec's scenarios, then the tool. Verify they pass
+- [x] 5.5 Write failing tests for `collection_overview`, then the tool. Verify they pass
+- [x] 5.6 Remove `connection_check`. Verify a test finds exactly the three read tools and that logs contain no search text or record contents
+- [x] 5.7 Make `09` package `match.js` and the shared search module. Verify with a test that the unpacked package loads on its own, and add the three tools and the "run `09` again after search changes" note to `docs/azure.md`
 
 ## 6. Stage 2: check with real records
 

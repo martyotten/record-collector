@@ -287,6 +287,17 @@ test("09 asks for Node, not for sign-in to be redone, when Node isn't installed"
   assert.doesNotMatch(r.calls, WRITES);
 });
 
+test("09 packages everything the server needs to run on its own", () => {
+  const r = publish(GOOD, { zip: 'while [ "$1" != "--src" ]; do shift; done; unzip -q "$2" -d "$FAKE_DIR/unpacked"; echo "$FAKE_DIR" > "$FAKE_DIR/where"' });
+  assert.equal(r.status, 0, r.out);
+  const app = path.join(r.file("where").trim(), "unpacked");
+  fs.symlinkSync(path.join(root, "mcp/node_modules"), path.join(app, "node_modules"));
+  const load = spawnSync(process.execPath, ["-e", 'require("./src/functions/tools.js"); console.log(Object.keys(require("./src/lib/shared.js")).join()); console.log(Object.keys(require.cache).filter((f) => !f.includes("node_modules")).join("\\n"))'], { cwd: app, encoding: "utf8" });
+  assert.equal(load.status, 0, load.stderr);
+  assert.match(load.stdout, /findMatches.*searchRecords.*groupByArtist/);
+  assert.ok(!load.stdout.includes(root), "loads nothing from the repo");
+});
+
 test("09 raises the alarm if the published server answers without sign-in", () => {
   for (const code of [200, 400, 404, 406]) {
     const r = publish(GOOD, { bins: { ...bins09, curl: `echo ${code}` } });

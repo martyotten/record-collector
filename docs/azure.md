@@ -88,8 +88,13 @@ Console. **Limiting spend:** set a monthly limit in the Claude Console.
 
 An MCP server lets the Claude app use your collection through a custom
 connector. MCP (Model Context Protocol) is the standard way to give Claude
-tools. **So far it has one tool, `connection_check`, which only proves that
-sign-in works. It can't see your records yet.**
+tools. This one has three, and they only read:
+
+| Tool | What Claude uses it for |
+| --- | --- |
+| `search_records` | Finding records or wish list items by words, artist, genre or years |
+| `check_album` | "Do I own this?", with the same matching rules as the site |
+| `collection_overview` | How many records you have, by genre, decade and artist |
 
 It is a separate Function App because the site's Free plan can't give its
 functions an identity of their own. This one has a *managed identity*, so there
@@ -113,8 +118,8 @@ to use your own OAuth client, and enter the server address and client ID that
 `08` printed. Running `08-mcp-signin.sh --apply` again shows them again. Copy
 the secret to the clipboard on a Mac with the command it prints, or read it from
 the Key Vault secret `claude-connector-client-secret`. Sign in with the
-Microsoft account you use for Azure, then ask Claude to "test the Record
-Collector connection". Once it works on the web, it works in the phone app too.
+Microsoft account you use for Azure, then ask Claude "how many records do I
+have?". Once it works on the web, it works in the phone app too.
 
 ### Who can use it
 
@@ -127,6 +132,8 @@ or looser.
 ### Changes and renewal
 
 - **After changing `mcp/`,** run `09` again. GitHub publishes the site, not this.
+  The same goes for the code it shares with the site: `api/src/lib/search.js`,
+  `api/src/lib/match.js` and `app/collection.js`. `09` packs copies of them.
 - **Every 12 months** the secret expires and the connector stops working. Run
   `scripts/azure/08-mcp-signin.sh --rotate`, then remove the connector in Claude
   and add it again, because Claude can't change a saved secret.
@@ -142,6 +149,7 @@ or looser.
 | `AADSTS7000215` or `AADSTS7000222` | The secret is wrong or has expired. Use `--rotate`. |
 | `AADSTS50011` | Claude's return address isn't registered. Check the redirect address on "Record Collector: Claude" in Microsoft Entra. |
 | Sign-in works, then Claude says authorization failed | Note the `ofid_…` reference Claude shows. Other people have [reported this](https://github.com/anthropics/claude-ai-mcp/issues/632). |
+| "Couldn't read the collection" | Sign-in worked, but the server couldn't read storage. Check the logs. If `07` ran in the last few minutes, its permissions may not have taken effect yet. |
 | 403 | You signed in with a different Microsoft account from the one that ran `08`. |
 
 Logs: Azure portal > the Function App > Application Insights. They are capped at
