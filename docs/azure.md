@@ -16,6 +16,7 @@ Vault. Claude usage is billed separately by Anthropic.
 | Budget `record-collector-monthly` | $5 a month on the subscription; emails you past $2.50. Warns only. | `infra/budget.bicep` |
 | Sign-in | Microsoft sign-in built into Static Web Apps; the `collector` role is given by invitation. | `app/staticwebapp.config.json`, `scripts/azure/06-invite-collector.sh` |
 | GitHub Actions workflow | Runs the tests and deploys. Pull requests get a preview app. | `.github/workflows/azure-static-web-apps.yml` |
+| MCP server `func-records-mcp-…` (optional) | A separate Function App that the Claude app connects to. Has its own storage account and logs. See [Your collection inside Claude](#your-collection-inside-claude). | `infra/mcp.bicep`, `infra/mcp-auth.bicep` |
 
 ## Build it from nothing
 
@@ -83,6 +84,67 @@ Console. **Limiting spend:** set a monthly limit in the Claude Console.
 - **MusicBrainz.** `/api/lookup` calls MusicBrainz with a User-Agent naming
   the app and its address (`MUSICBRAINZ_CONTACT`), as MusicBrainz asks.
 
+## Your collection inside Claude
+
+An MCP server lets the Claude app use your collection through a custom
+connector. MCP (Model Context Protocol) is the standard way to give Claude
+tools. **So far it has one tool, `connection_check`, which only proves that
+sign-in works. It can't see your records yet.**
+
+It is a separate Function App because the site's Free plan can't give its
+functions an identity of their own. This one has a *managed identity*, so there
+is no storage password: Azure lets it read the `records` and `wishlist` tables
+and refuses it everything else of the collection's.
+
+### Set it up
+
+```bash
+scripts/azure/07-mcp-deploy.sh --preview   # what would be created
+scripts/azure/07-mcp-deploy.sh --apply     # the Function App, with no code yet
+scripts/azure/08-mcp-signin.sh --preview   # the sign-in setup
+scripts/azure/08-mcp-signin.sh --apply     # asks which site account is yours
+scripts/azure/09-mcp-publish.sh            # checks sign-in, then publishes the code
+```
+
+Then in Claude, open **Customize > Connectors > Add custom connector**, choose
+to use your own OAuth client, and enter the server address and client ID that
+`08` printed. Running `08-mcp-signin.sh --apply` again shows them again. Copy
+the secret to the clipboard on a Mac with the command it prints, or read it from
+the Key Vault secret `claude-connector-client-secret`. Sign in with the
+Microsoft account you use for Azure, then ask Claude to "test the Record
+Collector connection". Once it works on the web, it works in the phone app too.
+
+### Who can use it
+
+Azure checks every call before our code runs (App Service Authentication). It
+needs a Microsoft sign-in from **your** account, made through the "Record
+Collector: Claude" registration. People you invited to the site can't use it.
+`09` asks Azure for these rules each time and won't publish if they are missing
+or looser.
+
+### Changes and renewal
+
+- **After changing `mcp/`,** run `09` again. GitHub publishes the site, not this.
+- **Every 12 months** the secret expires and the connector stops working. Run
+  `scripts/azure/08-mcp-signin.sh --rotate`, then remove the connector in Claude
+  and add it again, because Claude can't change a saved secret.
+- **To disconnect,** remove the connector in Claude. To take the server offline
+  as well, run `az functionapp stop -g rg-record-collector -n <its name>`.
+
+### When sign-in fails
+
+| What you see | What it means |
+| --- | --- |
+| `08` stops with "must use a verified domain" | Microsoft won't accept the free Azure address. The server needs a domain you own. |
+| `AADSTS9010010` | The address in Claude isn't exactly the one `08` printed. Check the path and that there is no `/` at the end. |
+| `AADSTS7000215` or `AADSTS7000222` | The secret is wrong or has expired. Use `--rotate`. |
+| `AADSTS50011` | Claude's return address isn't registered. Check the redirect address on "Record Collector: Claude" in Microsoft Entra. |
+| Sign-in works, then Claude says authorization failed | Note the `ofid_…` reference Claude shows. Other people have [reported this](https://github.com/anthropics/claude-ai-mcp/issues/632). |
+| 403 | You signed in with a different Microsoft account from the one that ran `08`. |
+
+Logs: Azure portal > the Function App > Application Insights. They are capped at
+0.1 GB a day and kept for 30 days.
+
 ## Useful commands
 
 ```bash
@@ -92,13 +154,14 @@ az staticwebapp appsettings list -n swa-record-collector -g rg-record-collector 
 az staticwebapp users list -n swa-record-collector -g rg-record-collector -o table
 ```
 
-Function logs: Azure portal > swa-record-collector > Functions. Detailed logs
-need Application Insights, which isn't set up.
+Site function logs: Azure portal > swa-record-collector > Functions. Detailed logs
+need Application Insights, which isn't set up for the site.
 
 ## Starting over
 
 `scripts/azure/99-teardown.sh` deletes the resource group, collection
-included (it asks you to type its name first). The budget survives.
+included (it asks you to type its name first), and the MCP server's two sign-in
+registrations. The budget survives.
 
 ## Bringing records over from the old app
 

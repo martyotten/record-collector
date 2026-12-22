@@ -19,7 +19,7 @@ Stage 1 is groups 1 to 3 and is one pull request. Group 4 is the gate. Stage 2 i
 
 ## 3. Stage 1: documentation
 
-- [ ] 3.1 Add the connector to `docs/azure.md`: the pieces, scripts `07` to `09`, adding it in Claude, reading the secret from Key Vault, renewing it, disconnecting, and what each sign-in error means. Verify every script and setting it names exists
+- [x] 3.1 Add the connector to `docs/azure.md`: the pieces, scripts `07` to `09`, adding it in Claude, reading the secret from Key Vault, renewing it, disconnecting, and what each sign-in error means. Verify every script and setting it names exists
 
 ## 4. Gate: does sign-in work?
 
