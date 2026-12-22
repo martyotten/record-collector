@@ -26,3 +26,38 @@ site_hostname() {
   [ -n "$host" ] || die "Static Web App $SITE_NAME has no address yet. Run: scripts/azure/03-deploy.sh --apply"
   printf '%s' "$host"
 }
+
+# ---------- The MCP server (07 to 09) ----------
+
+# Names of its two Entra registrations. They live in your Microsoft tenant, not
+# in the resource group, so scripts find them by these exact names.
+MCP_CONNECTOR_NAME="Record Collector connector"   # stands for the server
+MCP_CLAUDE_NAME="Record Collector: Claude"        # stands for Claude, which signs you in
+MCP_SECRET_NAME="claude-connector-client-secret"  # Key Vault secret Claude signs in with
+
+# Name and address of the MCP Function App, or nothing if 07 hasn't created it.
+mcp_app_name() { az functionapp list --resource-group "$RESOURCE_GROUP" --query "[?starts_with(name, 'func-records-mcp-')].name" -o tsv; }
+mcp_hostname() { az functionapp list --resource-group "$RESOURCE_GROUP" --query "[?starts_with(name, 'func-records-mcp-')].defaultHostName" -o tsv; }
+
+# mcp_setting APP NAME: one app setting's value, or nothing if it isn't set.
+mcp_setting() { az functionapp config appsettings list --name "$1" --resource-group "$RESOURCE_GROUP" --query "[?name=='$2'].value" -o tsv; }
+
+# registration_id NAME: the client id of the Entra registration with exactly
+# this name, or nothing. Stops if there are several, rather than guess.
+registration_id() {
+  local ids
+  ids=$(az ad app list --display-name "$1" --query "[?displayName=='$1'].appId" -o tsv) \
+    || die "Couldn't look up the \"$1\" registration in Microsoft Entra."
+  [ "$(printf '%s' "$ids" | grep -c .)" -le 1 ] \
+    || die "There is more than one Entra registration named \"$1\". Delete the extras at https://entra.microsoft.com (App registrations), then run this again."
+  printf '%s' "$ids"
+}
+
+# deploy_mcp what-if|create OWNER SCOPE: infra/mcp.bicep, always with both
+# settings, because a deploy replaces every setting the app has.
+deploy_mcp() {
+  az deployment group "$1" --resource-group "$RESOURCE_GROUP" --name record-collector-mcp \
+    --template-file infra/mcp.bicep \
+    --parameters "location=$LOCATION" "collectionOwner=$2" "signInScope=$3" \
+    ${4:+--query "$4"} ${4:+-o tsv}
+}

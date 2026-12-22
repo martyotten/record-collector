@@ -1,0 +1,12 @@
+{
+  "name": "record-collector-mcp",
+  "private": true,
+  "description": "MCP server that lets the owner ask Claude about their records",
+  "main": "src/functions/*.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.17.1"
+  }
+}

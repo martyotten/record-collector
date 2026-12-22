@@ -36,7 +36,9 @@ jobs:
         with:
           node-version: "22"
       - name: Install function dependencies
-        run: npm ci --prefix api
+        run: |
+          npm ci --prefix api
+          npm ci --prefix mcp
       - name: Run tests
         run: node --test tests/*.test.js
 

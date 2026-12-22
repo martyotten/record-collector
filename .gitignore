@@ -1,4 +1,5 @@
 node_modules/
 api/local.settings.json
+mcp/local.settings.json
 .env
 .DS_Store
