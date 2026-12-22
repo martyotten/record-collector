@@ -7,6 +7,9 @@
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
+command -v node >/dev/null && command -v npm >/dev/null \
+  || die "This step needs Node.js 22 or newer: https://nodejs.org/en/download (or: brew install node). Then open a new terminal and run this again. Nothing published."
+
 fix="Nothing published. Run: scripts/azure/08-mcp-signin.sh --apply"
 
 app=$(mcp_app_name) || die "Couldn't list the Function Apps in $RESOURCE_GROUP."
@@ -32,7 +35,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/app"
 cp -R mcp/host.json mcp/package.json mcp/package-lock.json mcp/src "$work/app/"
-npm ci --prefix "$work/app" --omit=dev --no-audit --no-fund
+# From inside the folder: on a Mac it is behind a symlink, which npm's --prefix can't handle.
+(cd "$work/app" && npm ci --omit=dev --no-audit --no-fund)
 (cd "$work/app" && zip -qr "$work/mcp.zip" .)
 
 step "Publishing to $app"
