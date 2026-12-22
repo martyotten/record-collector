@@ -6,7 +6,7 @@ Stage 1 is groups 1 to 3 and is one pull request. Group 4 is the gate. Stage 2 i
 
 - [x] 1.1 Create `mcp/` (`package.json`, `host.json` with the MCP extension settings, example local settings) and verify `npm ci --prefix mcp` succeeds
 - [x] 1.2 Write a failing test in `tests/mcp.test.js` that the server registers exactly one tool, `connection_check`, which returns "Connected" and reads no storage. Add the tool and verify the test passes
-- [ ] 1.3 Add `npm ci --prefix mcp` to the GitHub Actions workflow and `.claude/CLAUDE.md` test command, and verify the workflow's test step passes on the pull request
+- [x] 1.3 Add `npm ci --prefix mcp` to the GitHub Actions workflow and `.claude/CLAUDE.md` test command, and verify the workflow's test step passes on the pull request
 
 ## 2. Stage 1: Azure resources and sign-in
 

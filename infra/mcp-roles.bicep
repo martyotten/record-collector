@@ -34,7 +34,7 @@ resource runtimeStorage 'Microsoft.Storage/storageAccounts@2023-05-01' existing 
 }
 
 var tableDataReader = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '76199698-9eea-4c19-bc75-cec21354c6b6')
-var blobDataOwner = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b7e6dc6d-f1e8-4753-8033-0f4f37a45b1c')
+var blobDataOwner = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b')
 
 resource readRecords 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: recordsTable
