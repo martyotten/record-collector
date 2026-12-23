@@ -8,17 +8,13 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const { coverBlobName } = require("./cover-name.js");
 
 const TABLES = { records: "records", wishlist: "wishlist" };
 const COVER_CONTAINER = "covers";
 
 function newId() {
   return crypto.randomUUID();
-}
-
-function coverBlobName(ownerId, id) {
-  const owner = crypto.createHash("sha256").update(ownerId).digest("hex").slice(0, 32);
-  return `${owner}/${id}.jpg`;
 }
 
 function toItem(entity) {
@@ -126,4 +122,4 @@ function getStore() {
   return cached;
 }
 
-module.exports = { getStore, memoryStore, newId, coverBlobName };
+module.exports = { getStore, memoryStore, newId };

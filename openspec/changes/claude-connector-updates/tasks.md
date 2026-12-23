@@ -4,9 +4,9 @@ Groups 1 to 5 are one pull request. Group 6 needs the owner, after it merges.
 
 ## 1. Shared rules
 
-- [ ] 1.1 Move `coverBlobName` to `api/src/lib/cover-name.js` and use it in `store.js`. Verify the existing site tests pass unchanged
-- [ ] 1.2 Write a failing test in `tests/covers.test.js` or `tests/api.test.js` that a MusicBrainz request that never answers is given up on, then add the time limit to `musicbrainz.js`. Verify it passes
-- [ ] 1.3 Load `schema.js`, `musicbrainz.js`, `covers.js` and `cover-name.js` through `mcp/src/lib/shared.js`, and pack them in `09-mcp-publish.sh`. Extend the test that the unpacked package loads nothing from the repo, and verify it passes
+- [x] 1.1 Move `coverBlobName` to `api/src/lib/cover-name.js` and use it in `store.js`. Verify the existing site tests pass unchanged
+- [x] 1.2 Write a failing test in `tests/covers.test.js` or `tests/api.test.js` that a MusicBrainz request that never answers is given up on, then add the time limit to `musicbrainz.js`. Verify it passes
+- [x] 1.3 Load `schema.js`, `musicbrainz.js`, `covers.js` and `cover-name.js` through `mcp/src/lib/shared.js`, and pack them in `09-mcp-publish.sh`. Extend the test that the unpacked package loads nothing from the repo, and verify it passes
 
 ## 2. Labels that make Claude ask
 

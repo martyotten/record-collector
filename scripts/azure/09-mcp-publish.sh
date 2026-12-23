@@ -3,8 +3,8 @@
 #
 # First it asks Azure whether sign-in is on and limited to one person and one
 # application, and publishes nothing if it isn't. Run it again after any change
-# in mcp/, api/src/lib/match.js, api/src/lib/search.js or app/collection.js:
-# unlike the site, the server isn't published by GitHub.
+# in mcp/ or to a file the server shares with the site (the shared_files list
+# below): unlike the site, the server isn't published by GitHub.
 set -euo pipefail
 source "$(dirname "$0")/config.sh"
 
@@ -37,8 +37,9 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/app"
 cp -R mcp/host.json mcp/package.json mcp/package-lock.json mcp/src "$work/app/"
 # Code shared with the site (mcp/src/lib/shared.js). Only the package gets copies.
+shared_files=(api/src/lib/{match,search,schema,musicbrainz,covers,cover-name}.js app/collection.js)
 mkdir "$work/app/src/shared"
-cp api/src/lib/match.js api/src/lib/search.js app/collection.js "$work/app/src/shared/"
+cp "${shared_files[@]}" "$work/app/src/shared/"
 # From inside the folder: on a Mac it is behind a symlink, which npm's --prefix can't handle.
 (cd "$work/app" && npm ci --omit=dev --no-audit --no-fund)
 (cd "$work/app" && zip -qr "$work/mcp.zip" .)

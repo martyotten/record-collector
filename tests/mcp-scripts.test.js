@@ -294,7 +294,8 @@ test("09 packages everything the server needs to run on its own", () => {
   fs.symlinkSync(path.join(root, "mcp/node_modules"), path.join(app, "node_modules"));
   const load = spawnSync(process.execPath, ["-e", 'require("./src/functions/tools.js"); console.log(Object.keys(require("./src/lib/shared.js")).join()); console.log(Object.keys(require.cache).filter((f) => !f.includes("node_modules")).join("\\n"))'], { cwd: app, encoding: "utf8" });
   assert.equal(load.status, 0, load.stderr);
-  assert.match(load.stdout, /findMatches.*searchRecords.*groupByArtist/);
+  const names = load.stdout.split("\n")[0].split(",");
+  for (const n of ["findMatches", "searchRecords", "groupByArtist", "clean", "lookupAlbum", "searchStoreCovers", "fetchCoverImage", "coverBlobName"]) assert.ok(names.includes(n), n);
   assert.ok(!load.stdout.includes(root), "loads nothing from the repo");
 });
 

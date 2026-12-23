@@ -21,12 +21,17 @@ function pickGenre(group) {
 }
 
 // -> { found, artist, album, year, genre, coverUrl, covers, mbid }
-async function lookupAlbum({ artist, album }, fetchImpl = fetch) {
+async function lookupAlbum({ artist, album }, fetchImpl = fetch, timeoutMs = 10_000) {
   const query = `artist:${quote(artist)} AND releasegroup:${quote(album)}`;
   const url = `${MB}?query=${encodeURIComponent(query)}&fmt=json&limit=5`;
-  const res = await fetchImpl(url, { headers: { "User-Agent": userAgent(), Accept: "application/json" } });
-  if (!res.ok) throw Object.assign(new Error("MusicBrainz didn't answer. Try again in a moment."), { status: 502 });
-  const data = await res.json();
+  let data;
+  try {
+    const res = await fetchImpl(url, { headers: { "User-Agent": userAgent(), Accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) throw new Error(`${res.status}`);
+    data = await res.json();
+  } catch (cause) {
+    throw Object.assign(new Error("MusicBrainz didn't answer. Try again in a moment.", { cause }), { status: 502 });
+  }
   const groups = (data["release-groups"] || []).filter((g) => (g.score || 0) >= 80);
   const best = groups.find((g) => g["primary-type"] === "Album") || groups[0];
   if (!best) return { found: false, covers: [] };
