@@ -34,8 +34,8 @@ Groups 1 to 5 are one pull request. Group 6 needs the owner, after it merges.
 
 ## 5. Site
 
-- [ ] 5.1 Reload both lists on return in `app/app.js`, with the exceptions in the spec. Verify in a local browser run: a record added elsewhere appears; the tab, search and opened rows stay; an open dialog, review form or typed text prevents it; a failed reload changes nothing; and a save during a reload isn't undone
-- [ ] 5.2 Run the full test suite and verify it passes
+- [x] 5.1 Reload both lists on return in `app/app.js`, with the exceptions in the spec. Verify in a local browser run: a record added elsewhere appears; the tab, search and opened rows stay; an open dialog, review form or typed text prevents it; a failed reload changes nothing; and a save during a reload isn't undone
+- [x] 5.2 Run the full test suite and verify it passes
 
 ## 6. Go live, with the owner
 

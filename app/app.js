@@ -10,16 +10,31 @@
   const state = { records: [], wishlist: [] };
   const openArtists = new Set(); // artist rows the collector has opened
 
+  let version = 0; // raised by every change and reload, so an older reload is ignored
+  let saving = 0; // changes under way
+
   // ---------- API ----------
 
-  async function api(path, { method = "GET", body } = {}) {
+  async function api(path, options = {}) {
+    if (!options.method || !/^(records|wishlist)\b/.test(path)) return request(path, options);
+    saving++;
+    try {
+      return await request(path, options);
+    } finally {
+      saving--;
+      version++;
+    }
+  }
+
+  // signIn: false reports a lost sign-in as an error instead of leaving the page.
+  async function request(path, { method = "GET", body, signIn = true } = {}) {
     const res = await fetch(`/api/${path}`, {
       method,
       headers: body ? { "Content-Type": "application/json" } : {},
       body: body ? JSON.stringify(body) : undefined,
       credentials: "same-origin",
     });
-    if (res.status === 401) {
+    if (res.status === 401 && signIn) {
       location.href = "/.auth/login/aad?post_login_redirect_uri=" + encodeURIComponent(location.pathname);
       throw new Error("Please sign in.");
     }
@@ -95,6 +110,8 @@
     const groupName = `cover-${Math.random().toString(36).slice(2)}`;
     const options = [];
     let seq = 0;
+    // Once saved, the form is no longer in use until something is changed again.
+    form.addEventListener("input", () => form.classList.remove("saved"));
 
     for (const f of ["artist", "album", "year", "genre", "notes"]) form.elements[f].value = initial[f] || "";
 
@@ -239,6 +256,7 @@
         const { warning, ...item } = await api("records", { method: "POST", body: { ...values(), ...coverFields(), allowDuplicate } });
         state.records.push(item);
         renderAll();
+        form.classList.add("saved");
         setStatus(status, warning || `Saved “${item.album}” to your collection.`, !!warning);
         onDone && onDone("saved", item, warning);
       } catch (err) {
@@ -255,6 +273,7 @@
         const { warning, ...item } = await api("wishlist", { method: "POST", body: { ...values(), ...coverFields(), allowDuplicate } });
         state.wishlist.push(item);
         renderAll();
+        form.classList.add("saved");
         setStatus(status, warning || `Added “${item.album}” to your wish list.`, !!warning);
         onDone && onDone("wished", item, warning);
       } catch (err) {
@@ -413,6 +432,7 @@
             else openArtists.delete(g.key);
           });
           const summary = document.createElement("summary");
+          summary.dataset.key = `artist ${g.key}`;
           const badge = Object.assign(document.createElement("span"), { className: "badge", textContent: initial(g.key), ariaHidden: "true" });
           const text = Object.assign(document.createElement("span"), { className: "artist-text" });
           text.append(
@@ -450,6 +470,7 @@
     const b = document.createElement("button");
     b.type = "button";
     b.className = "album-row";
+    b.dataset.key = `album ${r.id}`;
     b.setAttribute("aria-label", `${r.album} by ${r.artist}${r.year ? `, ${r.year}` : ""}. Edit.`);
     const art = r.hasCover
       ? Object.assign(document.createElement("img"), { className: "thumb", src: coverSrc(r), alt: "", loading: "lazy", width: 56, height: 56 })
@@ -495,9 +516,11 @@
         }
         if (w.notes) text.append(Object.assign(document.createElement("div"), { className: "sub", textContent: w.notes }));
         const got = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "Got it" });
+        got.dataset.key = `got ${w.id}`;
         got.setAttribute("aria-label", `Got ${w.album}: move it to your collection`);
         got.addEventListener("click", () => gotIt(w, got));
         const del = Object.assign(document.createElement("button"), { type: "button", className: "danger", textContent: "Remove" });
+        del.dataset.key = `off ${w.id}`;
         del.setAttribute("aria-label", `Remove ${w.album} from the wish list`);
         del.addEventListener("click", async () => {
           del.disabled = true;
@@ -658,6 +681,40 @@
     } catch (err) {
       setStatus(statusEl, err.message, true);
     }
+  });
+
+  // ---------- Reload on return ----------
+  // Shows what changed elsewhere, such as an album added from the Claude app,
+  // when the collector comes back to this tab.
+
+  const formInUse = () =>
+    saving > 0 ||
+    $("#edit-dialog").open ||
+    !!$("main form.review:not(.saved)") ||
+    $$("#manual-form input, #wish-form input").some((input) => input.value.trim());
+
+  async function reloadLists() {
+    if (formInUse()) return;
+    const mine = ++version;
+    let lists;
+    try {
+      lists = await Promise.all([api("records", { signIn: false }), api("wishlist", { signIn: false })]);
+    } catch {
+      return; // keep what is shown; the next return tries again
+    }
+    if (mine !== version || formInUse()) return;
+    const [records, wishlist] = lists.map((l) => l.items);
+    const inOrder = (items) => JSON.stringify(items.slice().sort((a, b) => (a.id < b.id ? -1 : 1)));
+    if (inOrder(records) === inOrder(state.records) && inOrder(wishlist) === inOrder(state.wishlist)) return;
+    Object.assign(state, { records, wishlist });
+    // The rows are drawn again, so put keyboard focus back on the same one.
+    const { key } = document.activeElement.dataset;
+    renderAll();
+    if (key) $$("[data-key]").find((el) => el.dataset.key === key)?.focus({ preventScroll: true });
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") reloadLists();
   });
 
   // ---------- Startup ----------
