@@ -88,18 +88,53 @@ Console. **Limiting spend:** set a monthly limit in the Claude Console.
 
 An MCP server lets the Claude app use your collection through a custom
 connector. MCP (Model Context Protocol) is the standard way to give Claude
-tools. This one has three, and they only read:
+tools. This one has seven. Four only read:
 
 | Tool | What Claude uses it for |
 | --- | --- |
 | `search_records` | Finding records or wish list items by words, artist, genre or years |
 | `check_album` | "Do I own this?", with the same matching rules as the site |
 | `collection_overview` | How many records you have, by genre, decade and artist |
+| `look_up_album` | An album's spelling, year and genre from MusicBrainz, before adding it |
+
+Three change your collection, one album at a time:
+
+| Tool | What Claude uses it for |
+| --- | --- |
+| `add_album` | Adding to the collection or wish list, with the first cover it finds |
+| `move_to_collection` | Moving a wish list item to the collection when you got the record |
+| `edit_album` | Changing the artist, album, year, genre or notes in either list |
+
+They stop if the album is already there, and go on only if you say so.
+
+### Make Claude ask before every change
+
+**Do this once, before using those three on real records.** Azure has no way to
+tell Claude which tools change things, so set it in Claude. In **Customize >
+Connectors**, open the connector, find the permission for each tool, and set
+`add_album`, `move_to_collection` and `edit_album` to **Always ask** (older
+versions say "Needs approval"). Don't choose "Always allow" for them.
+
+Then check it: ask Claude to add an album, and decline. It should have shown you
+the details first, and nothing should appear on the site.
+
+### What it can do
 
 It is a separate Function App because the site's Free plan can't give its
 functions an identity of their own. This one has a *managed identity*, so there
-is no storage password: Azure lets it read the `records` and `wishlist` tables
-and refuses it everything else of the collection's.
+is no storage password. Azure lets it do only this with the collection, whatever
+its code says:
+
+| Role | On | Allows |
+| --- | --- | --- |
+| Storage Table Data Reader | `records` and `wishlist` tables | Reading |
+| Record Collector: add and edit | `records` and `wishlist` tables | Adding and changing rows |
+| Record Collector: take off the wish list | `wishlist` table | Removing an item, once it has moved |
+| Record Collector: add covers | `covers` container | Reading covers and adding new ones |
+
+So it can't delete a record, or replace or delete a cover. Do those on the site.
+The three "Record Collector" roles are custom ones, defined in
+`infra/mcp-roles.bicep`. Moving an album leaves its old cover file behind, unused.
 
 ### Set it up
 
@@ -132,8 +167,22 @@ or looser.
 ### Changes and renewal
 
 - **After changing `mcp/`,** run `09` again. GitHub publishes the site, not this.
-  The same goes for the code it shares with the site: `api/src/lib/search.js`,
-  `api/src/lib/match.js` and `app/collection.js`. `09` packs copies of them.
+  The same goes for the code it shares with the site, which `09` packs copies of:
+  `app/collection.js`, and `match.js`, `search.js`, `schema.js`, `musicbrainz.js`,
+  `covers.js` and `cover-name.js` in `api/src/lib/`.
+- **To upgrade a connector that could only read,** run these in order, looking at
+  each preview before going on. You don't need to add the connector in Claude again.
+
+  ```bash
+  scripts/azure/07-mcp-deploy.sh --preview   # the new roles and settings
+  scripts/azure/07-mcp-deploy.sh --apply
+  scripts/azure/08-mcp-signin.sh --preview   # the new wording of the permission
+  scripts/azure/08-mcp-signin.sh --apply
+  scripts/azure/09-mcp-publish.sh
+  ```
+
+  Then [make Claude ask before every change](#make-claude-ask-before-every-change).
+  If Claude doesn't see the new tools, start a new chat.
 - **Every 12 months** the secret expires and the connector stops working. Run
   `scripts/azure/08-mcp-signin.sh --rotate`, then remove the connector in Claude
   and add it again, because Claude can't change a saved secret.
@@ -150,6 +199,8 @@ or looser.
 | `AADSTS50011` | Claude's return address isn't registered. Check the redirect address on "Record Collector: Claude" in Microsoft Entra. |
 | Sign-in works, then Claude says authorization failed | Note the `ofid_…` reference Claude shows. Other people have [reported this](https://github.com/anthropics/claude-ai-mcp/issues/632). |
 | "Couldn't read the collection" | Sign-in worked, but the server couldn't read storage. Check the logs. If `07` ran in the last few minutes, its permissions may not have taken effect yet. |
+| "Nothing was saved… a problem with the server" | Looking things up works, but Azure refused the change. The same causes as above: check that `07 --apply` has run and wait a few minutes. |
+| `07` stops with `RoleDefinitionDoesNotExist` or `PrincipalNotFound` | Azure hasn't finished creating a new role. Wait a minute and run it again. |
 | 403 | You signed in with a different Microsoft account from the one that ran `08`. |
 
 Logs: Azure portal > the Function App > Application Insights. They are capped at
@@ -171,7 +222,7 @@ need Application Insights, which isn't set up for the site.
 
 `scripts/azure/99-teardown.sh` deletes the resource group, collection
 included (it asks you to type its name first), and the MCP server's two sign-in
-registrations. The budget survives.
+registrations and three custom roles. The budget survives.
 
 ## Bringing records over from the old app
 

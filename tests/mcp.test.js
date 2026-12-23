@@ -1,20 +1,15 @@
-// The MCP server that Claude connects to (mcp/). Registrations go through the
-// real @azure/functions, which rejects malformed tools, and are recorded.
-// Table storage is a fake that serves the rows a test sets up.
-// Needs: npm ci --prefix mcp
+// The MCP server that Claude connects to (mcp/): the tools that only read.
+// mcp-changes.test.js has the ones that change something.
 "use strict";
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const Module = require("node:module");
 const { groupByArtist } = require("../app/collection.js");
+const mcpServer = require("./mcp-server.js");
+const { row, azureError, mcp, OWNER } = mcpServer;
 
-const mcp = path.join(__dirname, "..", "mcp");
-const OWNER = "me@example.com";
-
-const row = (list, artist, album, more = {}, owner = OWNER) => ({ list, partitionKey: owner, rowKey: `${artist}/${album}`, artist, album, ...more });
 const ROWS = [
   row("records", "The Beatles", "Abbey Road (Remastered)", { year: "1969", genre: "Rock" }),
   row("records", "Beatles", "Help!", { year: "1965", genre: "Rock" }),
@@ -24,67 +19,7 @@ const ROWS = [
   row("records", "Someone Else", "Not Yours", { genre: "Jazz" }, "other@example.com"),
 ];
 
-// Loads mcp/src fresh with a fake Table storage. Returns the registered tools,
-// a call() that runs one as Claude would, the log, and what storage was asked.
-function server({ rows = ROWS, owner = OWNER, fail = false } = {}) {
-  const tools = [];
-  const logs = [];
-  const queries = [];
-  const realLoad = Module._load;
-  const { app } = require(path.join(mcp, "node_modules/@azure/functions"));
-  class TableClient {
-    constructor(url, table, credential) {
-      Object.assign(this, { url, table, credential });
-    }
-    async *listEntities({ queryOptions }) {
-      queries.push({ url: this.url, table: this.table, credential: this.credential, ...queryOptions });
-      if (fail) throw new Error("AuthorizationPermissionMismatch https://secret-host.table.core.windows.net");
-      const wanted = /^PartitionKey eq '(.*)'$/.exec(queryOptions.filter)[1].replace(/''/g, "'");
-      for (const { list, ...r } of rows) if (list === this.table && r.partitionKey === wanted) yield r;
-    }
-  }
-  class DefaultAzureCredential {}
-  const mcpTool = (name, options) => {
-    app.mcpTool(name, options);
-    tools.push({ name, ...options });
-  };
-  Module._load = function (request, ...rest) {
-    if (request === "@azure/functions") return { app: { mcpTool } };
-    if (request === "@azure/data-tables") return { TableClient, odata: realLoad.call(this, request, ...rest).odata };
-    if (request === "@azure/identity") return { DefaultAzureCredential };
-    return realLoad.call(this, request, ...rest);
-  };
-  for (const f of Object.keys(require.cache)) if (f.startsWith(path.join(mcp, "src"))) delete require.cache[f];
-  process.env.COLLECTION_TABLES_URL = "https://strecords.table.core.windows.net/";
-  if (owner === null) delete process.env.COLLECTION_OWNER;
-  else process.env.COLLECTION_OWNER = owner;
-  try {
-    const dir = path.join(mcp, "src/functions");
-    for (const f of fs.readdirSync(dir)) require(path.join(dir, f));
-  } finally {
-    Module._load = realLoad;
-  }
-  const context = (args) => ({
-    triggerMetadata: { mcptoolargs: args },
-    ...Object.fromEntries(["log", "info", "warn", "error"].map((k) => [k, (...a) => logs.push(a.map(String).join(" "))])),
-  });
-  const call = async (toolName, args = {}) => {
-    const out = await tools.find((t) => t.toolName === toolName).handler({}, context(args));
-    try { return JSON.parse(out); } catch { return out; }
-  };
-  return { tools, call, logs, queries };
-}
-
-test("there are exactly three tools, and they say they only read", () => {
-  const { tools } = server();
-  assert.deepEqual(tools.map((t) => t.toolName).sort(), ["check_album", "collection_overview", "search_records"]);
-  for (const t of tools) assert.doesNotMatch(t.toolName, /add|edit|save|delete|update/);
-});
-
-test("the store offers nothing but reading", () => {
-  server();
-  assert.deepEqual(Object.keys(require(path.join(mcp, "src/lib/collection.js"))), ["listItems"]);
-});
+const server = (options) => mcpServer.server({ rows: ROWS, ...options });
 
 test("the server leaves sign-in to App Service, so the MCP key check is off", () => {
   const host = JSON.parse(fs.readFileSync(path.join(mcp, "host.json"), "utf8"));
@@ -121,8 +56,14 @@ test("with no owner set, Claude is told it failed, not that there are no records
 test("searching by genre gives records from the collection and no wish list items", async () => {
   const r = await server().call("search_records", { genre: "Jazz" });
   assert.equal(r.total, 1);
-  assert.deepEqual(r.items, [{ list: "collection", artist: "Miles Davis", album: "Kind of Blue", year: "1959", genre: "Jazz", notes: "original Philips pressing" }]);
+  assert.deepEqual(r.items, [{ list: "collection", id: ROWS[2].rowKey, artist: "Miles Davis", album: "Kind of Blue", year: "1959", genre: "Jazz", notes: "original Philips pressing" }]);
   assert.equal("nextOffset" in r, false);
+});
+
+test("two copies of an album come back with ids that tell them apart", async () => {
+  const rows = [row("records", "A", "B"), row("records", "A", "B")];
+  const r = await server({ rows }).call("search_records");
+  assert.deepEqual(r.items.map((i) => i.id).sort(), rows.map((x) => x.rowKey).sort());
 });
 
 test("the wish list can be searched alone", async () => {
@@ -210,7 +151,7 @@ test("an album that is only wished for says so", async () => {
 test("every copy is returned", async () => {
   const rows = [row("records", "A", "B", { notes: "first" }), row("records", "The A", "B (Reissue)", { notes: "second" }), row("wishlist", "A", "B")];
   const r = await server({ rows }).call("check_album", { artist: "A", album: "B" });
-  assert.equal(r.matches.length, 3);
+  assert.deepEqual(r.matches.map((m) => m.id), rows.map((x) => x.rowKey));
 });
 
 test("check_album needs both names", async () => {
@@ -242,9 +183,9 @@ test("an empty collection is zeros, not an error", async () => {
 
 test("a storage failure is reported as one, without internal details", async () => {
   for (const tool of ["search_records", "collection_overview"]) {
-    const out = await server({ fail: true }).call(tool);
+    const out = await server({ fail: { list: azureError(403, "AuthorizationPermissionMismatch") } }).call(tool);
     assert.match(out, /couldn't read the collection/i);
-    assert.doesNotMatch(out, /secret-host|Authorization/);
+    assert.doesNotMatch(out, /windows\.net|Authorization/);
   }
 });
 
@@ -256,5 +197,5 @@ test("logs hold the tool, time and count, and nothing searched for or found", as
   await s.call("search_records", { list: "Philips" });
   const text = s.logs.join("\n");
   assert.match(text, /search_records \d+ ms, 1 result/);
-  assert.doesNotMatch(text, /philips|miles|blue|jazz|example\.com/i);
+  assert.doesNotMatch(text, /philips|miles|blue|jazz|example\.com|id-/i);
 });

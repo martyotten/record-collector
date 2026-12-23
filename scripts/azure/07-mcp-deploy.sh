@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Step 7: create or update the Function App for the MCP server, which lets the
-# Claude app look things up in your collection (infra/mcp.bicep).
+# Claude app look things up in your collection and update it (infra/mcp.bicep).
 #
 #   scripts/azure/07-mcp-deploy.sh --preview   show what would change
 #   scripts/azure/07-mcp-deploy.sh --apply     make the changes
@@ -33,7 +33,8 @@ if [ "$mode" = "--preview" ]; then
   step "Preview: infra/mcp.bicep"
   deploy_mcp what-if "$owner" "$scope"
   echo
-  echo "Nothing changed. To apply: $0 --apply"
+  echo "Nothing changed. Check the roles above against \"What it can do\" in docs/azure.md."
+  echo "To apply: $0 --apply"
 else
   step "Deploying: infra/mcp.bicep"
   deploy_mcp create "$owner" "$scope" 'properties.outputs.serverUrl.value'

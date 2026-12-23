@@ -58,6 +58,16 @@ test("MusicBrainz lookup offers Cover Art Archive covers for its top matches", a
   assert.equal(r.covers[0].url, "https://coverartarchive.org/release-group/aaaaaaaa-0000-0000-0000-000000000001/front-500");
 });
 
+test("a MusicBrainz request that never answers is given up on", async () => {
+  const silent = (url, { signal } = {}) => new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
+  const outcome = await Promise.race([
+    lookupAlbum({ artist: "A", album: "B" }, silent, 20).catch((e) => e),
+    new Promise((resolve) => setTimeout(resolve, 1000, "still waiting")),
+  ]);
+  assert.equal(outcome.status, 502);
+  assert.match(outcome.message, /MusicBrainz didn't answer/);
+});
+
 test("only covers from known image hosts can be fetched", () => {
   assert.ok(isAllowedCoverUrl("https://coverartarchive.org/release-group/1b022e01-4da6-387b-8658-8678046e4cef/front-500"));
   assert.ok(isAllowedCoverUrl("https://is1-ssl.mzstatic.com/image/thumb/Music/ab/600x600bb.jpg"));

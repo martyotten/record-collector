@@ -25,6 +25,11 @@ CLAUDE_CALLBACK="https://claude.ai/api/mcp/auth_callback"   # where Claude's doc
 SCOPE_NAME="Collection.Read"
 SCOPE_ID="5b0c3c0e-6a86-4d0b-9c39-2f1f0b6e7a51"             # any fixed GUID; unique within the registration
 
+# What Microsoft shows about the permission. SCOPE_NAME and SCOPE_ID stay as
+# they are: changing them would mean adding the connector in Claude again.
+SCOPE_TITLE="Look up and update your records"
+SCOPE_ABOUT="Lets Claude look things up in your record collection and wish list, and add, move and edit albums. It can't delete records."
+
 # ---------- Look everything up before changing anything ----------
 app=$(mcp_app_name) || die "Couldn't list the Function Apps in $RESOURCE_GROUP."
 [ -n "$app" ] || die "The MCP Function App doesn't exist yet. Run: scripts/azure/07-mcp-deploy.sh --apply"
@@ -86,7 +91,9 @@ deploy_signin() {
 if [ "$mode" = "--preview" ]; then
   step "Preview: Microsoft Entra (tenant $tenant_id)"
   echo "  $([ -n "$connector_id" ] && echo "keep  " || echo create)  \"$MCP_CONNECTOR_NAME\""
-  echo "          ID $server_url, permission $SCOPE_NAME"
+  echo "          ID $server_url, permission $SCOPE_NAME, described as:"
+  echo "          $SCOPE_TITLE"
+  echo "          $SCOPE_ABOUT"
   echo "  $([ -n "$claude_id" ] && echo "keep  " || echo create)  \"$MCP_CLAUDE_NAME\""
   echo "          sends you back to $CLAUDE_CALLBACK, secret kept in $vault"
   step "Preview: infra/mcp-auth.bicep"
@@ -129,10 +136,10 @@ set_connector_api() {
       \"requestedAccessTokenVersion\": 2,
       \"oauth2PermissionScopes\": [{
         \"id\": \"$SCOPE_ID\", \"value\": \"$SCOPE_NAME\", \"type\": \"User\", \"isEnabled\": true,
-        \"adminConsentDisplayName\": \"Look up your records\",
-        \"adminConsentDescription\": \"Lets Claude look things up in your record collection. It can't change anything.\",
-        \"userConsentDisplayName\": \"Look up your records\",
-        \"userConsentDescription\": \"Lets Claude look things up in your record collection. It can't change anything.\"
+        \"adminConsentDisplayName\": \"$SCOPE_TITLE\",
+        \"adminConsentDescription\": \"$SCOPE_ABOUT\",
+        \"userConsentDisplayName\": \"$SCOPE_TITLE\",
+        \"userConsentDescription\": \"$SCOPE_ABOUT\"
       }],
       \"preAuthorizedApplications\": [$1]
     }}" || die "Couldn't set the permission on \"$MCP_CONNECTOR_NAME\"."

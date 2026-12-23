@@ -82,4 +82,4 @@ async function overview(list) {
   return { answer, count: records.length };
 }
 
-module.exports = { InputError, search, checkAlbum, overview };
+module.exports = { InputError, TABLE, text, read, search, checkAlbum, overview };
