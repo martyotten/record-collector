@@ -76,6 +76,15 @@ Checked 2026-12-23:
 
 14. **Reloading uses `visibilitychange`.** When the page becomes visible, it fetches both lists, unless the edit dialog is open, a review form is showing, an add form has text in it, or a save is under way. A counter raised by each change lets an older response be ignored. *Alternative:* reloading on a timer, which uses requests while nothing has changed.
 
+## Results from the build
+
+Checked 2026-12-23 by running `mcp/` locally with Azure Functions Core Tools 4.7.0 and version 1.6.0 of the MCP extension, the newest on NuGet, and reading `tools/list`:
+
+- **The labels can't be set on Azure.** `metadata` comes out as the tool's `_meta`, not its `annotations`. An `annotations` field put directly on the trigger is dropped. The extension's own code doesn't contain the words `annotations`, `readOnlyHint` or `destructiveHint`. So the backup in decision 12 applies: the owner sets the three changing tools to ask every time, which `docs/azure.md` makes a required step, and 6.3 proves it before any real change.
+- **Azure passes arguments on as text.** `true` arrives as `"True"` and a list as its JSON text, so the tools accept both forms.
+- **Storage behaves as planned.** Against Azurite, with the real storage libraries: an old version is refused with 412 for an edit and for the wish list removal, an id or cover that exists is refused with 409, and an add, edit and move work from start to finish. Azurite doesn't check roles, so 6.1 still has to.
+- **Changes aren't retried.** The storage library would retry a lost connection, and then a save that had worked would be refused the second time and reported as not saved.
+
 ## Risks / Trade-offs
 
 - [Text in notes tries to steer Claude into a change] → This matters more now that the connector can write. Each change is approved, names its album, handles one item and can't delete a record. The tool descriptions still say that notes aren't instructions.

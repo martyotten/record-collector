@@ -31,7 +31,7 @@ echo "Only one person, using one application, can get in."
 
 step "Testing and packaging mcp/"
 npm ci --prefix mcp --no-audit --no-fund
-node --test tests/mcp.test.js
+node --test tests/mcp.test.js tests/mcp-changes.test.js
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/app"
@@ -67,3 +67,4 @@ case "$status" in
 esac
 echo
 echo "Published. Claude connects to: $server_url"
+echo "Before letting Claude change real records, set it to ask first: docs/azure.md, \"Make Claude ask before every change\"."

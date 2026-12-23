@@ -169,6 +169,23 @@ test("08 run again makes no duplicates, keeps the secret and doesn't ask again",
   assert.match(r.calls, /collectionOwner=me@example\.com/);
 });
 
+test("08 run again changes the wording, not the permission, so Claude needn't reconnect", () => {
+  const preview = run("08-mcp-signin.sh", ["--preview"], with08(...registered));
+  assert.doesNotMatch(preview.calls, WRITES);
+  const apply = run("08-mcp-signin.sh", ["--apply"], with08(...registered));
+  const patch = JSON.parse(apply.calls.split("--body ")[1].split("\naz ")[0]);
+  const [scope, ...more] = patch.api.oauth2PermissionScopes;
+  assert.equal(more.length, 0);
+  assert.equal(scope.value, "Collection.Read");
+  assert.equal(scope.id, "5b0c3c0e-6a86-4d0b-9c39-2f1f0b6e7a51");
+  for (const who of ["admin", "user"]) {
+    assert.match(scope[`${who}ConsentDescription`], /add/);
+    assert.match(scope[`${who}ConsentDescription`], /can't delete/);
+    assert.doesNotMatch(scope[`${who}ConsentDescription`], /can't change anything/);
+    for (const text of [scope[`${who}ConsentDisplayName`], scope[`${who}ConsentDescription`]]) assert.ok(preview.out.includes(text), text);
+  }
+});
+
 test("08 makes a new secret when Claude's registration is new, even if the vault has an old one", () => {
   const r = run("08-mcp-signin.sh", ["--apply"], with08(['"keyvault secret list"*', "echo 1"]), { input: "me@example.com\n" });
   assert.equal(r.status, 0, r.out);
@@ -355,4 +372,35 @@ test("99 can finish the job when the resource group is already gone", () => {
   assert.equal(r.status, 0, r.out);
   assert.doesNotMatch(r.calls, /group delete/);
   assert.match(r.calls, /ad app delete --id claude-id/);
+});
+
+const customRoles = [
+  ['"role assignment list"*', "printf '/a/1\\n/a/2\\n'"],
+  ['"role definition list"*', "printf 'role-1\\nrole-2\\nrole-3\\n'"],
+];
+
+test("99 removes the custom roles, uses first, while the resource group still exists", () => {
+  const r = run("99-teardown.sh", [], [group, ...customRoles], { input: "rg-record-collector\n" });
+  assert.equal(r.status, 0, r.out);
+  const steps = r.calls.split("\n").filter((l) => /delete/.test(l)).map((l) => l.replace(/^az /, ""));
+  assert.match(steps[0], /^role assignment delete --ids \/a\/1 \/a\/2$/);
+  assert.deepEqual(steps.slice(1, 4).map((l) => l.match(/^role definition delete --name (\S+) --resource-group rg-record-collector/)[1]), ["role-1", "role-2", "role-3"]);
+  assert.match(steps[4], /^group delete/);
+  for (const line of r.calls.split("\n").filter((l) => /^az role \w+ list/.test(l))) assert.match(line, /Record Collector: /);
+});
+
+test("99 copes when there are no custom roles, and deletes nothing if it can't look", () => {
+  const none = run("99-teardown.sh", [], [group], { input: "rg-record-collector\n" });
+  assert.equal(none.status, 0, none.out);
+  assert.doesNotMatch(none.calls, /role \w+ delete/);
+  const blind = run("99-teardown.sh", [], [group, ['"role "*', "exit 1"]], { input: "rg-record-collector\n" });
+  assert.notEqual(blind.status, 0);
+  assert.doesNotMatch(blind.calls, /delete/);
+});
+
+test("99 keeps the resource group when a custom role can't be removed yet, so it can be run again", () => {
+  const r = run("99-teardown.sh", [], [group, ['"role definition delete"*', "exit 1"], ...customRoles], { input: "rg-record-collector\n" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.out, /run this again/);
+  assert.doesNotMatch(r.calls, /group delete/);
 });

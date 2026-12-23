@@ -7,8 +7,8 @@
   "extensions": {
     "mcp": {
       "serverName": "Record Collector",
-      "serverVersion": "1.1.0",
-      "instructions": "Looks things up in the owner's vinyl record collection. It cannot change anything.",
+      "serverVersion": "1.2.0",
+      "instructions": "The owner's vinyl record collection and wish list. Looks things up, adds and edits albums, and moves wish list items to the collection. It can't delete records or change covers; the owner does that on the site. Every change needs the owner's approval first, one album at a time.",
       "system": {
         "webhookAuthorizationLevel": "Anonymous"
       }

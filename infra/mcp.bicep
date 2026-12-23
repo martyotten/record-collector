@@ -1,5 +1,5 @@
-// The MCP server that lets Claude look things up in the collection: a
-// Function App of its own, separate from the site.
+// The MCP server that lets Claude look things up in the collection, and add and
+// edit records: a Function App of its own, separate from the site.
 //
 // Deploy it with scripts/azure/07-mcp-deploy.sh, which previews first. This
 // file creates the app with no code and no sign-in. 08-mcp-signin.sh turns
@@ -7,8 +7,8 @@
 //
 //   Function App      runs mcp/ on the Flex Consumption plan (pay per use)
 //   Managed identity  the app's own Azure account, so no storage password.
-//                     It can read the records and wish list tables, nothing else
-//                     of the collection's
+//                     mcp-roles.bicep lists what it may do: it can't delete
+//                     records or replace covers
 //   Storage account   the app's own files, kept apart from the collection
 //   App Insights      logs, capped at 0.1 GB a day
 
@@ -35,6 +35,11 @@ var deploymentContainerName = 'deployments'
 // ---------- The collection (created by main.bicep) ----------
 resource collectionStorage 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
   name: 'strecords${suffix}'
+}
+
+// The site, for its address.
+resource site 'Microsoft.Web/staticSites@2023-12-01' existing = {
+  name: 'swa-record-collector'
 }
 
 // ---------- The app's own storage ----------
@@ -159,6 +164,8 @@ resource appSettings 'Microsoft.Web/sites/config@2024-04-01' = {
     AzureWebJobsStorage__accountName: runtimeStorage.name
     APPLICATIONINSIGHTS_CONNECTION_STRING: insights.properties.ConnectionString
     COLLECTION_TABLES_URL: collectionStorage.properties.primaryEndpoints.table
+    COLLECTION_BLOBS_URL: collectionStorage.properties.primaryEndpoints.blob
+    MUSICBRAINZ_CONTACT: 'https://${site.properties.defaultHostname}' // MusicBrainz asks apps to say who they are
     COLLECTION_OWNER: collectionOwner
     WEBSITE_AUTH_PRM_DEFAULT_WITH_SCOPES: signInScope
   }

@@ -5,7 +5,8 @@ HTML, CSS and JS in `app/` (no framework, no build step); the functions are in
 `api/` (Node 22, Azure Functions v4); data is in Azure Table storage (records,
 wish list) and Blob storage (covers); secrets are in Azure Key Vault. Hosted on
 Azure Static Web Apps (Free plan). `mcp/` is a separate Function App that lets
-the Claude app look things up; `scripts/azure/09-mcp-publish.sh` publishes it,
+the Claude app look things up, add, move and edit records (never delete them;
+Azure enforces that in `infra/mcp-roles.bicep`); `scripts/azure/09-mcp-publish.sh` publishes it,
 not GitHub. Infrastructure is code in `infra/` (Bicep)
 and `scripts/azure/`; see `docs/azure.md`. The site spec is `openspec/specs/`.
 Tests: `npm ci --prefix api && npm ci --prefix mcp && node --test tests/*.test.js`.

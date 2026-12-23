@@ -22,7 +22,7 @@ The connector SHALL be able to add and edit records and wish list items, and SHA
 - **THEN** Azure refuses it
 
 ### Requirement: Approval before each change
-Every tool that changes something SHALL be separate from the tools that only read, SHALL change one album per call, and SHALL be labeled so that Claude asks the owner before running it. The request the owner approves SHALL name the artist and album, not only an internal id.
+Every tool that changes something SHALL be separate from the tools that only read, SHALL change one album per call, and SHALL be set in Claude to ask the owner before running it. Its description SHALL say that it changes the owner's data. The setup steps SHALL make this setting a required step, because Azure can't label the tools. The request the owner approves SHALL name the artist and album, not only an internal id.
 
 #### Scenario: Adding an album
 - **WHEN** Claude is about to add an album
@@ -38,7 +38,7 @@ Every tool that changes something SHALL be separate from the tools that only rea
 
 #### Scenario: Looking something up
 - **WHEN** Claude searches the collection or looks up an album's details
-- **THEN** nothing is changed and the tool is labeled as read-only
+- **THEN** nothing is changed
 
 ### Requirement: Look up album details
 The connector SHALL let Claude look up an artist and album in MusicBrainz and get its spelling, year and genre, along with any matching records and wish list items. The look-up SHALL save nothing.
