@@ -83,6 +83,9 @@ Checked 2026-12-23 by running `mcp/` locally with Azure Functions Core Tools 4.7
 - **The labels can't be set on Azure.** `metadata` comes out as the tool's `_meta`, not its `annotations`. An `annotations` field put directly on the trigger is dropped. The extension's own code doesn't contain the words `annotations`, `readOnlyHint` or `destructiveHint`. So the backup in decision 12 applies: the owner sets the three changing tools to ask every time, which `docs/azure.md` makes a required step, and 6.3 proves it before any real change.
 - **Azure passes arguments on as text.** `true` arrives as `"True"` and a list as its JSON text, so the tools accept both forms.
 - **Storage behaves as planned.** Against Azurite, with the real storage libraries: an old version is refused with 412 for an edit and for the wish list removal, an id or cover that exists is refused with 409, and an add, edit and move work from start to finish. Azurite doesn't check roles, so 6.1 still has to.
+- **Covers must match the album title.** The shops' searches also return the artist's other albums. The site lets the owner pick, but here nobody looks, so a cover is saved only if its title is the same album under the matching rules.
+- **Duplicates are checked twice,** before looking for a cover and right before saving, because the cover can take 15 seconds.
+- **A form left in another tab doesn't stop the reload,** because the review form has no way to dismiss it and the reload never touches it.
 - **Changes aren't retried.** The storage library would retry a lost connection, and then a save that had worked would be refused the second time and reported as not saved.
 
 ## Risks / Trade-offs

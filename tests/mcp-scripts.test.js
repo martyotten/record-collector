@@ -375,7 +375,8 @@ test("99 can finish the job when the resource group is already gone", () => {
 });
 
 const customRoles = [
-  ['"role assignment list"*', "printf '/a/1\\n/a/2\\n'"],
+  // Azure leaves these roles' names out here, so only the ids can be relied on.
+  ['"role assignment list"*', "printf '/s/roleDefinitions/role-1\\t/a/1\\n/s/roleDefinitions/someone-elses\\t/a/x\\n/s/roleDefinitions/role-3\\t/a/2\\n'"],
   ['"role definition list"*', "printf 'role-1\\nrole-2\\nrole-3\\n'"],
 ];
 
@@ -386,7 +387,8 @@ test("99 removes the custom roles, uses first, while the resource group still ex
   assert.match(steps[0], /^role assignment delete --ids \/a\/1 \/a\/2$/);
   assert.deepEqual(steps.slice(1, 4).map((l) => l.match(/^role definition delete --name (\S+) --resource-group rg-record-collector/)[1]), ["role-1", "role-2", "role-3"]);
   assert.match(steps[4], /^group delete/);
-  for (const line of r.calls.split("\n").filter((l) => /^az role \w+ list/.test(l))) assert.match(line, /Record Collector: /);
+  assert.match(r.calls, /role definition list .*Record Collector: /);
+  assert.doesNotMatch(r.calls, /roleDefinitionName/);
 });
 
 test("99 copes when there are no custom roles, and deletes nothing if it can't look", () => {

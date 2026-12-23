@@ -38,6 +38,7 @@ async function lookupAlbum({ artist, album }, fetchImpl = fetch, timeoutMs = 10_
   // The best match first, then up to two more, so a reissue's art is offered too.
   const covers = [best, ...groups.filter((g) => g !== best)].slice(0, 3).map((g) => ({
     source: "Cover Art Archive",
+    album: g.title,
     label: g.title + (g["first-release-date"] ? ` (${g["first-release-date"].slice(0, 4)})` : ""),
     url: `${CAA}${g.id}/front-500`,
   }));

@@ -11,7 +11,7 @@ const repo = path.join(__dirname, "../../..");
 const load = (file) => require(fs.existsSync(copies) ? path.join(copies, path.basename(file)) : path.join(repo, file));
 
 module.exports = {
-  ...load("api/src/lib/match.js"), // findMatches: is this the same album?
+  ...load("api/src/lib/match.js"), // findMatches and normalize: is this the same album?
   ...load("api/src/lib/search.js"), // searchRecords
   ...load("api/src/lib/schema.js"), // clean: the checks before anything is saved
   ...load("api/src/lib/musicbrainz.js"), // lookupAlbum

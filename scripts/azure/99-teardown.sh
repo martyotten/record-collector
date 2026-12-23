@@ -24,9 +24,13 @@ if [ "$exists" = "true" ]; then
   # and Azure can only find them while it exists. A role in use can't be deleted.
   roles=$(az role definition list --resource-group "$RESOURCE_GROUP" --custom-role-only true \
     --query "[?starts_with(roleName, 'Record Collector: ')].name" -o tsv) || die "Couldn't list the custom roles. Nothing deleted."
-  uses=$(az role assignment list --all \
-    --query "[?starts_with(roleDefinitionName, 'Record Collector: ') && contains(scope, '/$RESOURCE_GROUP/')].id" -o tsv) \
+  # Matched by id: Azure may leave these roles' names out of this list.
+  assignments=$(az role assignment list --all --query "[].[roleDefinitionId, id]" -o tsv) \
     || die "Couldn't list who has the custom roles. Nothing deleted."
+  uses=""
+  while read -r used_role use; do
+    if [ -n "$use" ] && grep -qxF -- "${used_role##*/}" <<<"$roles"; then uses="$uses $use"; fi
+  done <<<"$assignments"
   again="Your records are still there. Wait a minute and run this again."
   # shellcheck disable=SC2086 # one id per word
   [ -z "$uses" ] || az role assignment delete --ids $uses || die "Couldn't take back the custom roles. $again"

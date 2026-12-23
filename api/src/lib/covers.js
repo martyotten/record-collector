@@ -48,6 +48,7 @@ async function itunes({ artist, album }, fetchImpl) {
     .slice(0, PER_STORE)
     .map((r) => ({
       source: "iTunes",
+      album: r.collectionName,
       label: `${r.artistName} – ${r.collectionName}`,
       url: r.artworkUrl100.replace(/\/\d+x\d+bb\.(jpg|png)$/, "/600x600bb.$1"),
     }));
@@ -59,10 +60,10 @@ async function deezer({ artist, album }, fetchImpl) {
   return (data.data || [])
     .filter((r) => (r.cover_xl || r.cover_big) && r.artist && sameArtist(r.artist.name, artist))
     .slice(0, PER_STORE)
-    .map((r) => ({ source: "Deezer", label: `${r.artist.name} – ${r.title}`, url: r.cover_xl || r.cover_big }));
+    .map((r) => ({ source: "Deezer", album: r.title, label: `${r.artist.name} – ${r.title}`, url: r.cover_xl || r.cover_big }));
 }
 
-// -> [{ source, label, url }], iTunes first. A store that fails or times out
+// -> [{ source, album, label, url }], iTunes first. A store that fails or times out
 // is skipped; the others still answer.
 async function searchStoreCovers(query, fetchImpl = fetch) {
   const results = await Promise.allSettled([itunes(query, fetchImpl), deezer(query, fetchImpl)]);

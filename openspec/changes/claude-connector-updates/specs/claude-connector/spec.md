@@ -71,11 +71,15 @@ The connector SHALL let Claude add an album to the collection or the wish list w
 - **THEN** nothing is saved and the answer says years must be four digits
 
 ### Requirement: Cover for an added album
-When it adds an album, the connector SHALL save the first cover that can be downloaded from the sources and hosts the site allows, and SHALL say whether it did. A missing cover SHALL NOT stop the album from being saved.
+When it adds an album, the connector SHALL save the first cover for that album title that can be downloaded from the sources and hosts the site allows, and SHALL say whether it did. A missing cover SHALL NOT stop the album from being saved.
 
 #### Scenario: Cover found
 - **WHEN** an added album has a cover online
 - **THEN** the site shows that cover, and the owner can change it there
+
+#### Scenario: Only another album's cover
+- **WHEN** the only covers found are for other albums by the same artist
+- **THEN** none is saved
 
 #### Scenario: No cover
 - **WHEN** no cover is found or none downloads in time

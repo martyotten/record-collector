@@ -245,6 +245,39 @@ test("the first cover that downloads is saved, archive first", async () => {
   assert.equal(second.cover(r2.item.id), "from itunes");
 });
 
+test("another album's cover is never saved, because nobody gets to check it", async () => {
+  const other = { ...PASTEL, id: "mb2", title: "Wild Is the Wind" };
+  const s = server({
+    web: web({
+      musicbrainz: () => json({ "release-groups": [other] }),
+      archive: () => image("wrong"),
+      itunes: () => json({ results: [{ artistName: "Nina Simone", collectionName: "Little Girl Blue", artworkUrl100: "https://is1-ssl.mzstatic.com/wrong/100x100bb.jpg" }] }),
+      deezer: () => json({ data: [{ artist: { name: "Nina Simone" }, title: "The Best Of", cover_xl: "https://cdn-images.dzcdn.net/wrong.jpg" }, { artist: { name: "Nina Simone" }, title: "Pastel Blues (Remastered)", cover_xl: "https://cdn-images.dzcdn.net/right.jpg" }] }),
+      pictures: (url) => image(url.includes("right") ? "right" : "wrong"),
+    }),
+  });
+  const r = await s.call("add_album", ADD);
+  assert.equal(s.cover(r.item.id), "right");
+});
+
+test("an album added while the cover was being found isn't added twice", async () => {
+  const s = server({ web: web({ musicbrainz: foundOnMusicBrainz, archive: () => { s.table.push({ ...wished(), etag: "x" }); return image("front"); } }) });
+  const r = await s.call("add_album", ADD);
+  assert.equal(r.saved, false);
+  assert.equal(s.items("wishlist").length, 1);
+  assert.equal(s.writes.length, 0);
+});
+
+test("a cover that was stored, but whose answer got lost, counts as saved", async () => {
+  const taken = { fail: { upload: azureError(409, "BlobAlreadyExists") } }; // what the retry is told
+  const added = server({ ...taken, web: web({ musicbrainz: foundOnMusicBrainz, archive: () => image("front") }) });
+  assert.equal((await added.call("add_album", ADD)).cover, "saved");
+  const wish = wished({ hasCover: true });
+  const moved = server({ ...taken, rows: [wish], covers: { [wish.rowKey]: "front" } });
+  assert.equal((await moved.call("move_to_collection", move(wish))).saved, true);
+  assert.equal(moved.items("records")[0].hasCover, true);
+});
+
 test("an album is saved without a cover when none is found, or it can't be stored", async () => {
   for (const options of [
     { web: web() },

@@ -687,11 +687,13 @@
   // Shows what changed elsewhere, such as an album added from the Claude app,
   // when the collector comes back to this tab.
 
+  // Only the tab being looked at counts: a form left in another one is never
+  // redrawn, and would otherwise stop every reload.
   const formInUse = () =>
     saving > 0 ||
     $("#edit-dialog").open ||
-    !!$("main form.review:not(.saved)") ||
-    $$("#manual-form input, #wish-form input").some((input) => input.value.trim());
+    !!$(".tab:not([hidden]) form.review:not(.saved)") ||
+    $$(".tab:not([hidden]) form.stack:not(.review) input").some((input) => input.value.trim());
 
   async function reloadLists() {
     if (formInUse()) return;

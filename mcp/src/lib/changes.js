@@ -5,7 +5,7 @@
 
 const crypto = require("node:crypto");
 const { InputError, TABLE, text, read } = require("./lookups");
-const { clean, findMatches, lookupAlbum, searchStoreCovers, fetchCoverImage } = require("./shared");
+const { clean, findMatches, normalize, lookupAlbum, searchStoreCovers, fetchCoverImage } = require("./shared");
 
 const COVER_MS = 15_000; // for finding and downloading a cover, in all
 const REQUEST_MS = 8_000; // for any one request of that
@@ -113,6 +113,7 @@ async function lookUpAlbum(store, args) {
 }
 
 // The first cover that downloads: Cover Art Archive, then iTunes, then Deezer.
+// On the site the owner picks one. Here nobody looks, so the title has to match.
 // Returns null when there is none, or when time runs out.
 async function findCover({ artist, album }) {
   const deadline = AbortSignal.timeout(COVER_MS);
@@ -124,8 +125,9 @@ async function findCover({ artist, album }) {
     searchStoreCovers({ artist, album }, limited).catch(() => []),
   ];
   for (const source of sources) {
-    for (const { url } of await source) {
+    for (const { url, album: title } of await source) {
       if (deadline.aborted) return null;
+      if (normalize(title) !== normalize(album)) continue;
       const bytes = await fetchCoverImage(url, limited).catch(() => null);
       if (bytes) return bytes;
     }
@@ -133,20 +135,37 @@ async function findCover({ artist, album }) {
   return null;
 }
 
+// The id is new, so if its file already exists, an earlier try got through and
+// only the answer was lost.
+async function saveCover(store, id, bytes) {
+  try {
+    await store.addCover(id, bytes);
+  } catch (e) {
+    if (e.statusCode !== 409) throw e;
+  }
+}
+
+// The reason not to add this, as an answer, or null.
+async function alreadyThere(store, list, details) {
+  const matches = findMatches(await read(store.listItems, Object.keys(TABLE)), details);
+  if (!matches.length) return null;
+  if (matches.some((m) => m.list === "collection")) return stopped(`Nothing was saved: the owner already has this album. ${ANYWAY}`, matches);
+  if (list === "wishlist") return stopped(`Nothing was saved: this is already on the wish list. ${ANYWAY}`, matches);
+  return stopped("Nothing was saved: this is on the wish list. If the owner bought it, use move_to_collection with the item below. Only if they want a separate record, call again with allowDuplicate true.", matches);
+}
+
 async function addAlbum(store, args) {
   const list = listName(args);
   const details = checked(Object.fromEntries(["artist", "album", "year", "genre", "notes"].map((f) => [f, text(args, f)])));
-  if (!flag(args, "allowDuplicate")) {
-    const matches = findMatches(await read(store.listItems, Object.keys(TABLE)), details);
-    if (matches.some((m) => m.list === "collection")) return stopped(`Nothing was saved: the owner already has this album. ${ANYWAY}`, matches);
-    if (matches.length && list === "wishlist") return stopped(`Nothing was saved: this is already on the wish list. ${ANYWAY}`, matches);
-    if (matches.length) {
-      return stopped("Nothing was saved: this is on the wish list. If the owner bought it, use move_to_collection with the item below. Only if they want a separate record, call again with allowDuplicate true.", matches);
-    }
-  }
-  const item = newItem(details);
+  const allowDuplicate = flag(args, "allowDuplicate");
+  const check = async () => (allowDuplicate ? null : alreadyThere(store, list, details));
+  const before = await check();
+  if (before) return before;
   const bytes = await findCover(details);
-  const hasCover = !!bytes && (await store.addCover(item.id, bytes).then(() => true, () => false));
+  const meanwhile = await check(); // finding a cover can take a while
+  if (meanwhile) return meanwhile;
+  const item = newItem(details);
+  const hasCover = !!bytes && (await saveCover(store, item.id, bytes).then(() => true, () => false));
   await save(() => store.add(TABLE[list], hasCover ? { ...item, hasCover } : item));
   return {
     answer: { saved: true, list, item: { id: item.id, ...details }, cover: hasCover ? "saved" : "none saved; the owner can add one on the site" },
@@ -166,7 +185,7 @@ async function moveToCollection(store, args) {
   const record = newItem(checked(details));
   if (hasCover) {
     try {
-      await store.addCover(record.id, await store.getCover(id));
+      await saveCover(store, record.id, await store.getCover(id));
     } catch (cause) {
       throw new ChangeError("Nothing was moved: its cover couldn't be copied. Try again in a minute, or use \"Got it\" on the site.", { cause });
     }
